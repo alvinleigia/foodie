@@ -12,6 +12,7 @@ import {
   ClockIcon,
   CreditCardIcon,
   ImageIcon,
+  LogInIcon,
   MinusIcon,
   PlusIcon,
   SendIcon,
@@ -21,6 +22,7 @@ import {
   TagsIcon,
   TimerIcon,
   Trash2Icon,
+  UserRoundIcon,
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -42,6 +44,7 @@ import {
   minorUnitsToDecimal,
 } from "@/lib/currency-money";
 import { getCustomerPrivacyHref } from "@/lib/customer-navigation";
+import { saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
 import {
   calculateMultiTaxPricing,
   type TaxComponentInput,
@@ -532,7 +535,7 @@ export function OrderForm({
   const [customizer, setCustomizer] = useState<CustomizerState | null>(null);
   const [customizerError, setCustomizerError] = useState<string | null>(null);
   const [quantityPromptItem, setQuantityPromptItem] = useState<CartItem | null>(null);
-  const [screen, setScreen] = useState<"menu" | "review">("menu");
+  const [screen, setScreen] = useState<"menu" | "access" | "review">("menu");
   const [offlineOrderCount, setOfflineOrderCount] = useState(() =>
     isStaffOrder ? readOfflineStaffOrders().length : 0,
   );
@@ -543,17 +546,22 @@ export function OrderForm({
   const [menuSearch, setMenuSearch] = useState("");
   const [isCategoryBarStuck, setIsCategoryBarStuck] = useState(false);
   const [showCheckoutErrors, setShowCheckoutErrors] = useState(false);
+  const [isCompletingAccountDetails, setIsCompletingAccountDetails] = useState(false);
   const categoryRefs = useRef<Record<string, HTMLElement | null>>({});
   const categoryButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const categoryBarRef = useRef<HTMLDivElement | null>(null);
   const categoryBarSentinelRef = useRef<HTMLDivElement | null>(null);
   const reviewHeaderRef = useRef<HTMLDivElement | null>(null);
+  const restoredSignInCart = useRef(false);
 
   useOrderViewHistory({
     view: quantityPromptItem ? "quantity" : customizer ? "customize" : isCartOpen ? "cart" : screen,
-    snapshot: { screen, isCartOpen, focusedCartDrinkId, customizer, quantityPromptItem },
-    canRestore: (snapshot) => snapshot.screen !== "review" || cartItems.length > 0,
+    snapshot: { screen, checkoutMode: draft.checkoutMode, isCartOpen, focusedCartDrinkId, customizer, quantityPromptItem },
+    canRestore: (snapshot) => snapshot.screen === "menu" || cartItems.length > 0,
     restore: (snapshot) => {
+      if (!isStaffOrder && !customer && snapshot.checkoutMode !== draft.checkoutMode) {
+        chooseCheckoutMode(snapshot.checkoutMode);
+      }
       setScreen(snapshot.screen);
       setIsCartOpen(snapshot.isCartOpen);
       setFocusedCartDrinkId(snapshot.focusedCartDrinkId);
@@ -566,10 +574,69 @@ export function OrderForm({
   });
 
   useEffect(() => {
-    if (screen === "review") {
+    if (screen === "review" || screen === "access") {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      reviewHeaderRef.current?.focus({ preventScroll: true });
     }
   }, [screen]);
+
+  useEffect(() => {
+    if (!customer) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setDraft((current) => ({
+        ...current,
+        checkoutMode: checkoutPolicies.some((policy) => policy.fulfilmentType === current.fulfilmentType && policy.accountCheckoutEnabled)
+          ? "ACCOUNT" : current.checkoutMode,
+        customerName: customer.name ?? "",
+        customerEmail: customer.email ?? "",
+        customerPhone: customer.phone ?? "",
+      }));
+      setPhoneCountryCode(getCustomerPhoneCountryCode(customer.phone) ?? initialOperatingCountryCode);
+    });
+    return () => { cancelled = true; };
+  }, [customer, initialOperatingCountryCode, checkoutPolicies]);
+
+  useEffect(() => {
+    if (isStaffOrder || isLoadingMenu || restoredSignInCart.current) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      restoredSignInCart.current = true;
+      const savedItems = takeCheckoutAfterSignIn();
+      if (!savedItems) return;
+      const restored: CartItem[] = [];
+      for (const saved of savedItems) {
+        const category = menuCategories.find((entry) => entry.items.some((item) => item.id === saved.drinkId));
+        const item = category?.items.find((entry) => entry.id === saved.drinkId);
+        if (!category || !item || !item.isActive || item.isSoldOut || item.isUnavailableDueToStock) continue;
+        const groups = item.modifierGroups ?? [];
+        const selections: CartModifierSelection[] = [];
+        for (const selection of saved.modifierSelections) {
+          const group = groups.find((entry) => entry.id === selection.groupId);
+          const option = group?.options.find((entry) => entry.id === selection.modifierId && entry.isActive && !entry.isSoldOut);
+          if (group && option) selections.push({ ...selection, groupName: group.name, modifierName: option.name, priceDelta: option.priceDelta });
+        }
+        if (selections.length !== saved.modifierSelections.length) continue;
+        const stockLimit = getStockLimit(item);
+        const alreadyAdded = restored.filter((entry) => entry.drinkId === item.id).reduce((sum, entry) => sum + entry.quantity, 0);
+        const quantity = stockLimit === null ? Math.min(saved.quantity, 20) : Math.min(saved.quantity, stockLimit - alreadyAdded);
+        if (quantity <= 0) continue;
+        restored.push({
+          lineId: createCartLineId(item.id), categoryId: category.id, categoryName: category.name,
+          drinkId: item.id, drinkName: item.name, quantity, notes: saved.notes,
+          unitPrice: item.price, stockLimit, taxes: [], modifierGroups: groups, modifierSelections: selections,
+        });
+      }
+      setCartItems(restored);
+      if (restored.length) {
+        setScreen("access");
+        if (restored.length !== savedItems.length) toast.info("Some items are no longer available. Please review your cart.");
+      }
+    });
+    return () => { cancelled = true; };
+  }, [isStaffOrder, isLoadingMenu, menuCategories]);
 
   useEffect(() => {
     if (!isStaffOrder) return;
@@ -620,17 +687,22 @@ export function OrderForm({
         phone: normalizedContactPhone,
       }),
   );
-  const allowedFulfilmentTypes = enabledCheckoutPolicies.map(
+  const modeCheckoutPolicies = enabledCheckoutPolicies.filter((policy) =>
+    isStaffOrder || (effectiveCheckoutMode === "GUEST"
+      ? policy.guestCheckoutEnabled && policy.onlinePaymentEnabled && stripePaymentsEnabled
+      : policy.accountCheckoutEnabled),
+  );
+  const allowedFulfilmentTypes = modeCheckoutPolicies.map(
     (policy) => policy.fulfilmentType,
   );
   const availableCustomerAuthProviders: CustomerAuthProviders = {
     ...customerAuthProviders,
     email:
       customerAuthProviders.email &&
-      Boolean(checkoutPolicy?.emailOtpLoginEnabled),
+      enabledCheckoutPolicies.some((policy) => policy.accountCheckoutEnabled && policy.emailOtpLoginEnabled),
     phone:
       customerAuthProviders.phone &&
-      Boolean(checkoutPolicy?.smsOtpLoginEnabled),
+      enabledCheckoutPolicies.some((policy) => policy.accountCheckoutEnabled && policy.smsOtpLoginEnabled),
   };
   const hasCustomerLoginProvider = Object.values(
     availableCustomerAuthProviders,
@@ -699,6 +771,12 @@ export function OrderForm({
       deliveryCountryCodeError ||
       scheduledFulfilmentError,
   );
+  const hasContactErrors = Boolean(contactNameError || contactEmailError || contactPhoneError);
+  const guestAccessAvailable = enabledCheckoutPolicies.some((policy) =>
+    policy.guestCheckoutEnabled && policy.onlinePaymentEnabled && stripePaymentsEnabled,
+  );
+  const accountAccessAvailable = enabledCheckoutPolicies.some((policy) => policy.accountCheckoutEnabled) &&
+    (Boolean(customer) || hasCustomerLoginProvider);
   const canPlaceOrder =
     isStaffOrder ||
     Boolean(
@@ -1405,7 +1483,27 @@ export function OrderForm({
     setError(null);
     setFocusedCartDrinkId(null);
     setIsCartOpen(false);
-    setScreen("review");
+    setIsCompletingAccountDetails(Boolean(customer && hasContactErrors));
+    setScreen(isStaffOrder || (customer && !hasContactErrors) ? "review" : "access");
+  }
+
+  function chooseCheckoutMode(mode: OrderDraft["checkoutMode"]) {
+    const policies = enabledCheckoutPolicies.filter((policy) => mode === "GUEST"
+      ? policy.guestCheckoutEnabled && policy.onlinePaymentEnabled && stripePaymentsEnabled
+      : policy.accountCheckoutEnabled);
+    const policy = policies.find((policy) => policy.fulfilmentType === draft.fulfilmentType) ?? policies[0];
+    if (!policy) return;
+    setDraft((current) => ({
+      ...current,
+      checkoutMode: mode,
+      fulfilmentType: policy.fulfilmentType,
+      fulfilmentTiming: supportsScheduledFulfilment(policy.fulfilmentType) ? current.fulfilmentTiming : "ASAP",
+      paymentTiming: mode === "GUEST" ? "ONLINE"
+        : !stripePaymentsEnabled && policy.payLaterEnabled ? "PAY_LATER" : policy.defaultPaymentTiming,
+    }));
+    setError(null);
+    setShowCheckoutErrors(false);
+    if (mode === "GUEST") setScreen("review");
   }
 
   async function confirmOrder() {
@@ -1639,6 +1737,109 @@ export function OrderForm({
     );
   }
 
+  const contactDetails = (
+    <section
+      aria-labelledby="contact-details-heading"
+      className="grid gap-4 rounded-lg border border-stone-200 bg-white p-4"
+    >
+      <h3
+        id="contact-details-heading"
+        className="text-sm font-semibold text-stone-950"
+      >
+        {customer ? "Complete your details" : "Contact details"}
+      </h3>
+      {customer ? (
+        <p className="text-sm text-emerald-800">
+          Add any missing details required for this order.
+        </p>
+      ) : (
+        <p className="text-sm text-stone-600">
+          Guest orders require online payment. No account will be created.
+        </p>
+      )}
+      <p className="text-xs text-stone-500">
+        {contactRequirement
+          ? checkoutContactRequirementLabels[contactRequirement]
+          : "Email or mobile required"}
+        . Enter mobile numbers in the selected country format.
+      </p>
+      <FormField
+        label="Full name"
+        htmlFor="review-contact-name"
+        error={showCheckoutErrors ? contactNameError : null}
+        errorId="review-contact-name-error"
+      >
+        <Input
+          id="review-contact-name"
+          autoComplete="name"
+          value={draft.customerName}
+          disabled={isSubmitting}
+          aria-invalid={showCheckoutErrors && Boolean(contactNameError)}
+          aria-describedby={
+            showCheckoutErrors && contactNameError
+              ? "review-contact-name-error"
+              : undefined
+          }
+          onChange={(event) => {
+            updateDraft("customerName", event.target.value);
+            setError(null);
+          }}
+        />
+      </FormField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField
+          label={`Email address${isEmailRequired ? " (required)" : ""}`}
+          htmlFor="review-contact-email"
+          error={showCheckoutErrors ? contactEmailError : null}
+          errorId="review-contact-email-error"
+        >
+          <Input
+            id="review-contact-email"
+            type="email"
+            autoComplete="email"
+            value={draft.customerEmail}
+            disabled={isSubmitting}
+            aria-invalid={showCheckoutErrors && Boolean(contactEmailError)}
+            aria-describedby={
+              showCheckoutErrors && contactEmailError
+                ? "review-contact-email-error"
+                : undefined
+            }
+            onChange={(event) => {
+              updateDraft("customerEmail", event.target.value);
+              setError(null);
+            }}
+          />
+        </FormField>
+        <FormField
+          label={`Mobile number${isPhoneRequired ? " (required)" : ""}`}
+          htmlFor="review-contact-phone"
+          error={showCheckoutErrors ? contactPhoneError : null}
+          errorId="review-contact-phone-error"
+        >
+          <PhoneNumberInput
+            tone="customer"
+            id="review-contact-phone"
+            value={draft.customerPhone}
+            countryCode={phoneCountryCode}
+            onCountryCodeChange={setPhoneCountryCode}
+            disabled={isSubmitting}
+            ariaInvalid={showCheckoutErrors && Boolean(contactPhoneError)}
+            ariaDescribedBy={
+              showCheckoutErrors && contactPhoneError
+                ? "review-contact-phone-error"
+                : undefined
+            }
+            onValueChange={(value) => {
+              updateDraft("customerPhone", value);
+              setError(null);
+            }}
+          />
+        </FormField>
+      </div>
+    </section>
+  );
+
   return (
     <div
       data-theme-static={isStaffOrder ? undefined : ""}
@@ -1656,7 +1857,7 @@ export function OrderForm({
           data-customer-storefront={isStaffOrder ? undefined : ""}
           data-theme-static={isStaffOrder ? undefined : ""}
           onCloseAutoFocus={(event) => {
-            if (screen !== "review") return;
+            if (screen === "menu") return;
 
             event.preventDefault();
             reviewHeaderRef.current?.focus({ preventScroll: true });
@@ -2095,7 +2296,76 @@ export function OrderForm({
         </AlertDialogContent>
       </AlertDialog>
 
-      {screen === "review" ? (
+      {screen === "access" ? (
+        <Card className="mx-auto max-w-xl rounded-xl border-stone-200 bg-white">
+          <CardHeader ref={reviewHeaderRef} tabIndex={-1} className="px-6 pt-6 outline-none">
+            <Button type="button" variant="ghost" size="sm" className="mb-2 w-fit"
+              onClick={() => { setError(null); setScreen("menu"); setIsCartOpen(true); }}>
+              <ButtonLabel icon={ArrowLeftIcon}>Back to cart</ButtonLabel>
+            </Button>
+            <SectionHeader eyebrow="Checkout" title="Continue to checkout" tone="customer" className="mb-0" />
+          </CardHeader>
+          <CardContent className="grid gap-5 px-6 pb-6">
+            {customer ? (
+              <>
+                <p className="flex items-center gap-2 text-sm text-teal-800">
+                  <CheckIcon aria-hidden="true" className="size-4 shrink-0" />
+                  Signed in{customer.name ? ` as ${customer.name}` : ""}
+                </p>
+                {isCompletingAccountDetails ? contactDetails : (
+                  <div className="grid gap-1 text-sm text-stone-600">
+                    {draft.customerName ? <p>{draft.customerName}</p> : null}
+                    {normalizedContactEmail ? <p className="break-words">{normalizedContactEmail}</p> : null}
+                    {normalizedContactPhone ? <p>{normalizedContactPhone}</p> : null}
+                  </div>
+                )}
+                <Button size="xl" onClick={() => {
+                  setShowCheckoutErrors(true);
+                  if (hasContactErrors) {
+                    setIsCompletingAccountDetails(true);
+                    return;
+                  }
+                  setError(null);
+                  setShowCheckoutErrors(false);
+                  setIsCompletingAccountDetails(false);
+                  setScreen("review");
+                }}>Continue to review</Button>
+              </>
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {accountAccessAvailable ? (
+                    <ChoiceButton selected={effectiveCheckoutMode === "ACCOUNT"} size="xl"
+                      onClick={() => chooseCheckoutMode("ACCOUNT")}>
+                      <ButtonLabel icon={LogInIcon}>Sign in</ButtonLabel>
+                    </ChoiceButton>
+                  ) : null}
+                  {guestAccessAvailable ? (
+                    <Button variant="outline" size="xl" onClick={() => chooseCheckoutMode("GUEST")}>
+                      <ButtonLabel icon={UserRoundIcon}>Guest checkout</ButtonLabel>
+                    </Button>
+                  ) : null}
+                </div>
+                {effectiveCheckoutMode === "ACCOUNT" && accountAccessAvailable ? (
+                  <CustomerLoginForm
+                    defaultPhoneCountryCode={operatingCountryCode}
+                    providers={availableCustomerAuthProviders}
+                    orderingPointQrSlug={orderingPointQrSlug}
+                    routeSlug={routeSlug}
+                    onBeforeRedirect={() => saveCheckoutForSignIn(cartItems)}
+                    onSignedIn={() => router.refresh()}
+                    title="Sign in"
+                    className="border-t border-stone-200 pt-5"
+                  />
+                ) : null}
+                {!guestAccessAvailable && !accountAccessAvailable ? (
+                  <p role="alert" className="text-sm text-rose-700">Checkout is currently unavailable. Please contact the restaurant.</p>
+                ) : null}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      ) : screen === "review" ? (
         <Card className="overflow-hidden rounded-xl border-stone-200 bg-white shadow-[0_20px_60px_rgba(15,118,110,0.08)]">
           <CardHeader ref={reviewHeaderRef} tabIndex={-1} className="px-6 pt-6 outline-none">
             <Button
@@ -2107,11 +2377,15 @@ export function OrderForm({
               onClick={() => {
                 setError(null);
                 setShowCheckoutErrors(false);
-                setScreen("menu");
-                setIsCartOpen(true);
+                if (isStaffOrder || customer) {
+                  setScreen("menu");
+                  setIsCartOpen(true);
+                } else {
+                  setScreen("access");
+                }
               }}
             >
-              <ButtonLabel icon={ArrowLeftIcon}>Back to cart</ButtonLabel>
+              <ButtonLabel icon={ArrowLeftIcon}>{isStaffOrder || customer ? "Back to cart" : "Back to checkout"}</ButtonLabel>
             </Button>
             <SectionHeader
               eyebrow="Review order"
@@ -2177,12 +2451,7 @@ export function OrderForm({
                   );
                   const supportsScheduling =
                     supportsScheduledFulfilment(fulfilmentType);
-                  const nextCheckoutMode =
-                    customer && nextPolicy?.accountCheckoutEnabled
-                      ? "ACCOUNT"
-                      : nextPolicy?.guestCheckoutEnabled && stripePaymentsEnabled
-                        ? "GUEST"
-                        : "ACCOUNT";
+                  const nextCheckoutMode = effectiveCheckoutMode;
 
                   setDraft((currentDraft) => ({
                     ...currentDraft,
@@ -2194,7 +2463,9 @@ export function OrderForm({
                     paymentTiming:
                       nextCheckoutMode === "GUEST"
                         ? "ONLINE"
-                        : nextPolicy?.defaultPaymentTiming ?? "ONLINE",
+                        : !stripePaymentsEnabled && nextPolicy?.payLaterEnabled
+                          ? "PAY_LATER"
+                          : nextPolicy?.defaultPaymentTiming ?? "ONLINE",
                     scheduledFulfilmentAt: supportsScheduling
                       ? currentDraft.scheduledFulfilmentAt
                       : "",
@@ -2411,181 +2682,20 @@ export function OrderForm({
 
             {!isStaffOrder ? (
               <div className="grid gap-4">
-                {!customer &&
-                guestCheckoutAvailable &&
-                checkoutPolicy.accountCheckoutEnabled ? (
-                  <fieldset>
-                    <legend className="text-sm font-semibold text-stone-950">
-                      How would you like to continue?
-                    </legend>
-                    <p className="mt-1 text-sm text-stone-600">
-                      Sign in to save this order to your account, or continue as
-                      a guest.
-                    </p>
-                    <div className="mt-3 grid grid-cols-2 rounded-lg border border-stone-200 bg-stone-100 p-1">
-                      {([
-                        ["GUEST", "Guest checkout"],
-                        ["ACCOUNT", "Sign in"],
-                      ] as const).map(([mode, label]) => (
-                        <ChoiceButton
-                          key={mode}
-                          type="button"
-                          selected={effectiveCheckoutMode === mode}
-                          disabled={isSubmitting || (mode === "ACCOUNT" && !hasCustomerLoginProvider)}
-                          onClick={() => {
-                            setDraft((currentDraft) => ({
-                              ...currentDraft,
-                              checkoutMode: mode,
-                              paymentTiming:
-                                mode === "GUEST"
-                                  ? "ONLINE"
-                                  : checkoutPolicy.defaultPaymentTiming,
-                            }));
-                            setError(null);
-                          }}
-                          size="xl"
-                        >
-                          {label}
-                        </ChoiceButton>
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : null}
 
-                {!customer && effectiveCheckoutMode === "ACCOUNT" ? (
-                  hasCustomerLoginProvider ? (
-                    <CustomerLoginForm
-                      defaultPhoneCountryCode={operatingCountryCode}
-                      providers={availableCustomerAuthProviders}
-                      orderingPointQrSlug={orderingPointQrSlug}
-                      routeSlug={routeSlug}
-                      onSignedIn={(contact) => {
-                        setDraft((currentDraft) => ({
-                          ...currentDraft,
-                          checkoutMode: "ACCOUNT",
-                          customerEmail:
-                            currentDraft.customerEmail || contact.email || "",
-                          customerPhone:
-                            currentDraft.customerPhone || contact.phone || "",
-                          paymentTiming:
-                            checkoutPolicy.defaultPaymentTiming === "ONLINE" &&
-                            !stripePaymentsEnabled &&
-                            checkoutPolicy.payLaterEnabled
-                              ? "PAY_LATER"
-                              : checkoutPolicy.defaultPaymentTiming,
-                        }));
-                        router.refresh();
-                      }}
-                      title="Sign in to checkout"
-                      className="rounded-lg border border-stone-200 bg-stone-50 p-4"
-                    />
-                  ) : (
-                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-                      Account sign-in is temporarily unavailable. Choose guest checkout or contact the restaurant.
-                    </p>
-                  )
-                ) : null}
-
-                {customer || effectiveCheckoutMode === "GUEST" ? (
-                  <section
-                    aria-labelledby="contact-details-heading"
-                    className="grid gap-4 rounded-lg border border-stone-200 bg-white p-4"
-                  >
-                    <h3
-                      id="contact-details-heading"
-                      className="text-sm font-semibold text-stone-950"
-                    >
-                      Contact details
-                    </h3>
-                    {customer ? (
-                      <p className="text-sm text-emerald-800">
-                        Signed in{customer.name ? ` as ${customer.name}` : ""}. Details are prefilled and can be updated for this order.
-                      </p>
-                    ) : (
-                      <p className="text-sm text-stone-600">
-                        Guest orders require online payment. No account will be created.
-                      </p>
-                    )}
-                    <p className="text-xs text-stone-500">
-                      {contactRequirement
-                        ? checkoutContactRequirementLabels[contactRequirement]
-                        : "Email or mobile required"}
-                      . Enter mobile numbers in the selected country format.
-                    </p>
-                    <FormField
-                      label="Full name"
-                      htmlFor="review-contact-name"
-                      error={showCheckoutErrors ? contactNameError : null}
-                      errorId="review-contact-name-error"
-                    >
-                      <Input
-                        id="review-contact-name"
-                        autoComplete="name"
-                        value={draft.customerName}
-                        disabled={isSubmitting}
-                        aria-invalid={showCheckoutErrors && Boolean(contactNameError)}
-                        aria-describedby={
-                          showCheckoutErrors && contactNameError
-                            ? "review-contact-name-error"
-                            : undefined
-                        }
-                        onChange={(event) => {
-                          updateDraft("customerName", event.target.value);
-                          setError(null);
-                        }}
-                      />
-                    </FormField>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <FormField
-                        label={`Email address${isEmailRequired ? " (required)" : ""}`}
-                        htmlFor="review-contact-email"
-                        error={showCheckoutErrors ? contactEmailError : null}
-                        errorId="review-contact-email-error"
-                      >
-                        <Input
-                          id="review-contact-email"
-                          type="email"
-                          autoComplete="email"
-                          value={draft.customerEmail}
-                          disabled={isSubmitting}
-                          aria-invalid={showCheckoutErrors && Boolean(contactEmailError)}
-                          aria-describedby={
-                            showCheckoutErrors && contactEmailError
-                              ? "review-contact-email-error"
-                              : undefined
-                          }
-                          onChange={(event) => {
-                            updateDraft("customerEmail", event.target.value);
-                            setError(null);
-                          }}
-                        />
-                      </FormField>
-                      <FormField
-                        label={`Mobile number${isPhoneRequired ? " (required)" : ""}`}
-                        htmlFor="review-contact-phone"
-                        error={showCheckoutErrors ? contactPhoneError : null}
-                        errorId="review-contact-phone-error"
-                      >
-                        <PhoneNumberInput
-                          tone="customer"
-                          id="review-contact-phone"
-                          value={draft.customerPhone}
-                          countryCode={phoneCountryCode}
-                          onCountryCodeChange={setPhoneCountryCode}
-                          disabled={isSubmitting}
-                          ariaInvalid={showCheckoutErrors && Boolean(contactPhoneError)}
-                          ariaDescribedBy={
-                            showCheckoutErrors && contactPhoneError
-                              ? "review-contact-phone-error"
-                              : undefined
-                          }
-                          onValueChange={(value) => {
-                            updateDraft("customerPhone", value);
-                            setError(null);
-                          }}
-                        />
-                      </FormField>
-                    </div>
+                {effectiveCheckoutMode === "GUEST" ? contactDetails : customer ? (
+                  <section aria-label="Account details" className="grid gap-2 rounded-lg border border-teal-200 bg-teal-50 p-4 text-sm text-teal-950">
+                    <p className="font-semibold">{draft.customerName || "Your account"}</p>
+                    {normalizedContactEmail ? <p className="break-words">{normalizedContactEmail}</p> : null}
+                    {normalizedContactPhone ? <p>{normalizedContactPhone}</p> : null}
+                    {hasContactErrors ? (
+                      <>
+                        <p role="alert">This order type requires additional contact details.</p>
+                        <Button variant="outline" className="w-fit" onClick={() => { setShowCheckoutErrors(true); setIsCompletingAccountDetails(true); setScreen("access"); }}>
+                          Complete account details
+                        </Button>
+                      </>
+                    ) : null}
                   </section>
                 ) : null}
 

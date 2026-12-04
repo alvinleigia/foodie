@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-type OrderView = "menu" | "cart" | "review" | "customize" | "quantity";
+type OrderView = "menu" | "cart" | "access" | "review" | "customize" | "quantity";
 type Frame<T> = { view: OrderView; snapshot: T; scrollY: number };
 
 export function useOrderViewHistory<T>({
@@ -65,7 +65,7 @@ export function useOrderViewHistory<T>({
       pendingTraversal.current = null;
       restoringView.current = target.view === latest.current.view ? null : target.view;
       latest.current.restore(target.snapshot);
-      const scrollY = target.view === "review" ? 0 : target.scrollY;
+      const scrollY = target.view === "review" || target.view === "access" ? 0 : target.scrollY;
       if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current);
       animationFrame.current = requestAnimationFrame(() => {
         animationFrame.current = requestAnimationFrame(() => {
@@ -95,7 +95,7 @@ export function useOrderViewHistory<T>({
       return;
     }
 
-    if (view !== "review") previous.scrollY = window.scrollY;
+    if (view !== "review" && view !== "access") previous.scrollY = window.scrollY;
     const ancestor = [...frames.current.entries()]
       .filter(([entryIndex, frame]) => entryIndex < index.current && frame.view === view)
       .at(-1);
@@ -113,7 +113,7 @@ export function useOrderViewHistory<T>({
     frames.current.set(nextIndex, {
       view,
       snapshot,
-      scrollY: view === "review" ? 0 : window.scrollY,
+      scrollY: view === "review" || view === "access" ? 0 : window.scrollY,
     });
     index.current = nextIndex;
     const state = {

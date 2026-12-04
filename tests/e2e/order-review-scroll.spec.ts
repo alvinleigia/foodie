@@ -17,6 +17,9 @@ test.describe("order review scroll position", () => {
       await page.getByRole("button", { name: "View Cart", exact: true }).click();
       const cart = page.getByRole("dialog", { name: "Your cart" });
       await cart.getByRole("button", { name: "Review Order", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Continue to checkout", exact: true })).toBeInViewport();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
 
       const heading = page.getByRole("heading", { name: "Review and pay", exact: true });
       await expect(heading).toBeInViewport();

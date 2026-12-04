@@ -35,12 +35,15 @@ test.describe("ordering view navigation", () => {
       await page.getByRole("button", { name: "View Cart", exact: true }).click();
       const cart = page.getByRole("dialog", { name: "Your cart" });
       await cart.getByRole("button", { name: "Review Order", exact: true }).click();
+      await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
       const review = page.getByRole("heading", { name: "Review and pay", exact: true });
       await expect(review).toBeInViewport();
       await page.getByLabel("Full name", { exact: true }).fill("Demo Customer");
       await page.getByLabel("Email address", { exact: true }).fill("demo@example.com");
       expect(await page.evaluate(() => JSON.stringify(window.history.state))).not.toContain("demo@example.com");
 
+      await back(page);
+      await expect(page.getByRole("heading", { name: "Continue to checkout", exact: true })).toBeVisible();
       await back(page);
       await expect(cart).toBeVisible();
       await expect(cart.getByText("1 item(s)", { exact: true })).toBeVisible();
@@ -52,6 +55,8 @@ test.describe("ordering view navigation", () => {
 
       await forward(page);
       await expect(cart).toBeVisible();
+      await forward(page);
+      await expect(page.getByRole("heading", { name: "Continue to checkout", exact: true })).toBeVisible();
       await forward(page);
       await expect(review).toBeInViewport();
       await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Demo Customer");
@@ -77,7 +82,8 @@ test.describe("ordering view navigation", () => {
       await forward(page);
       await expect(cart).toBeVisible();
       await forward(page);
-      await expect(page.getByRole("heading", { name: "Review and pay", exact: true })).toBeInViewport();
+      await expect(page.getByRole("heading", { name: "Continue to checkout", exact: true })).toBeInViewport();
+      await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
       await page.getByRole("button", { name: "Back to Menu", exact: true }).click();
       await expect(page.getByRole("navigation", { name: "Menu categories" })).toBeVisible();
       await expect(cart).toHaveCount(0);
@@ -216,7 +222,7 @@ test.describe("ordering view navigation", () => {
     await addPlainItem(page);
     await page.getByRole("button", { name: "View Cart", exact: true }).click();
     await page.getByRole("dialog", { name: "Your cart" }).getByRole("button", { name: "Review Order", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Review and pay", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Continue to checkout", exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByRole("navigation", { name: "Menu categories" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Review and pay", exact: true })).toHaveCount(0);

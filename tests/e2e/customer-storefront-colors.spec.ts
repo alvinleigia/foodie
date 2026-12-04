@@ -90,13 +90,12 @@ for (const theme of ["light", "dark"]) {
       await expectGreen(cart.getByRole("button", { name: "Review Order", exact: true }));
       await page.screenshot({ path: test.info().outputPath("cart.png"), animations: "disabled" });
       await cart.getByRole("button", { name: "Review Order", exact: true }).click();
-
-      await expectTeal(page.getByText("Review order", { exact: true }));
+      await expectTeal(page.getByText("Checkout", { exact: true }));
       await expect(page.getByRole("button", { name: "Back to cart", exact: true })).toBeVisible();
-
-      await expectGreen(page.getByRole("button", { name: "Guest checkout", exact: true }));
+      await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
+      await expectTeal(page.getByText("Review order", { exact: true }));
       await expectGreen(page.getByRole("button", { name: "Proceed to Payment", exact: true }));
-      await page.getByRole("radio", { name: "Takeaway", exact: true }).check();
+      await page.locator("label").filter({ has: page.getByRole("radio", { name: "Takeaway", exact: true }) }).click();
       await page.getByRole("button", { name: "Schedule", exact: true }).click();
       await expect(page.getByLabel(/Preferred time|Requested time|Promised time/)).toBeVisible();
       const country = page.getByRole("combobox", { name: "Phone country" });
@@ -107,6 +106,7 @@ for (const theme of ["light", "dark"]) {
       }
       await page.screenshot({ path: test.info().outputPath("checkout.png"), animations: "disabled" });
 
+      await page.getByRole("button", { name: "Back to checkout", exact: true }).click();
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expectGreen(page.getByRole("button", { name: "Sign in", exact: true }));
       const sendCode = page.getByRole("button", { name: /Email me a code|Send.*code/i });
