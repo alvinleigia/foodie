@@ -36,7 +36,10 @@ test.describe("customer checkout bottom controls", () => {
       const contentBox = (await content.boundingBox())!;
       const cardBox = (await card.boundingBox())!;
       expect(Math.abs(cardBox.y - contentBox.y)).toBeLessThan(2);
-      expect(cardBox.y).toBeGreaterThanOrEqual((await header.boundingBox())!.height);
+      await expect.poll(async () => {
+        const headerBox = (await header.boundingBox())!;
+        return (await card.boundingBox())!.y - headerBox.y - headerBox.height;
+      }).toBe(16);
       expect(Math.abs(cardBox.height - contentBox.height)).toBeLessThan(2);
       const options = page.locator('[data-slot="checkout-access-options"]');
       const optionsBox = (await options.boundingBox())!;
@@ -65,6 +68,10 @@ test.describe("customer checkout bottom controls", () => {
       await expect(content.getByRole("button", { name: /Back/ })).toHaveCount(0);
       await page.screenshot({ path: test.info().outputPath("sign-in.png"), fullPage: true });
       await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
+      await expect.poll(async () => {
+        const headerBox = (await header.boundingBox())!;
+        return (await card.boundingBox())!.y - headerBox.y - headerBox.height;
+      }).toBe(16);
       await expect(content.getByRole("button", { name: /Back/ })).toHaveCount(0);
       await expect(actions.getByRole("button", { name: "Back to checkout", exact: true })).toBeInViewport();
       await expect(actions.getByRole("button", { name: "Proceed to Payment", exact: true })).toBeInViewport();
