@@ -29,7 +29,7 @@ export function CustomerCheckoutHeader({ fixed, children }: { fixed: boolean; ch
   }, [fixed]);
 
   return (
-    <div ref={placeholderRef}>
+    <div ref={placeholderRef} className={fixed ? "mb-4" : undefined}>
       <div
         ref={headerRef}
         data-slot="customer-order-header"
