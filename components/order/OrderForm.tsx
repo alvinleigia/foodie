@@ -2380,11 +2380,11 @@ export function OrderForm({
 
       {screen === "access" ? (
         <CustomerCheckoutLayout centered backAction={accessBackAction} primaryAction={accessPrimaryAction}>
-        <Card className="mx-auto w-full max-w-xl rounded-xl border-stone-200 bg-white">
-          <CardHeader ref={reviewHeaderRef} tabIndex={-1} className="px-6 pt-6 outline-none">
+        <Card className="mx-auto grid w-full max-w-xl flex-1 grid-rows-[1fr_auto_1fr] rounded-xl border-stone-200 bg-white">
+          <CardHeader ref={reviewHeaderRef} tabIndex={-1} className="self-start px-6 pt-6 outline-none">
             <SectionHeader eyebrow="Checkout" title="Continue to checkout" tone="customer" className="mb-0" />
           </CardHeader>
-          <CardContent className="grid gap-5 px-6 pb-6">
+          <CardContent className="grid gap-5 px-6 py-6">
             {customer ? (
               <>
                 <p className="flex items-center gap-2 text-sm text-teal-800">
@@ -2403,10 +2403,10 @@ export function OrderForm({
               <>
                 <div data-slot="checkout-access-options" className={`grid items-center gap-4 ${accountAccessAvailable && guestAccessAvailable ? "sm:min-h-20 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" : "grid-cols-1"}`}>
                   {accountAccessAvailable ? (
-                    <ChoiceButton selected={effectiveCheckoutMode === "ACCOUNT"} size="xl"
+                    <Button aria-pressed={effectiveCheckoutMode === "ACCOUNT"} size="xl"
                       onClick={() => chooseCheckoutMode("ACCOUNT")}>
                       <ButtonLabel icon={LogInIcon}>Sign in</ButtonLabel>
-                    </ChoiceButton>
+                    </Button>
                   ) : null}
                   {accountAccessAvailable && guestAccessAvailable ? (
                     <div data-slot="checkout-access-divider" aria-hidden="true" className="flex items-center gap-3 self-stretch text-stone-500 sm:flex-col sm:gap-2">

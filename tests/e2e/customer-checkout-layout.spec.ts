@@ -12,7 +12,7 @@ test.describe("customer checkout bottom controls", () => {
     { width: 1440, height: 900 },
     { width: 900, height: 440 },
   ]) {
-    test(`centred access and fixed actions at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    test(`full-height access card and fixed actions at ${viewport.width}x${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.route("**/api/orders**", (route) => route.abort());
       const errors: string[] = [];
@@ -31,12 +31,26 @@ test.describe("customer checkout bottom controls", () => {
       await expect.poll(() => actions.evaluate((element) => getComputedStyle(element).position)).toBe("fixed");
       const contentBox = (await content.boundingBox())!;
       const cardBox = (await card.boundingBox())!;
-      expect(Math.abs((cardBox.y + cardBox.height / 2) - (contentBox.y + contentBox.height / 2))).toBeLessThan(3);
+      expect(Math.abs(cardBox.y - contentBox.y)).toBeLessThan(2);
+      expect(Math.abs(cardBox.height - contentBox.height)).toBeLessThan(2);
+      const options = page.locator('[data-slot="checkout-access-options"]');
+      const optionsBox = (await options.boundingBox())!;
+      expect(Math.abs((optionsBox.y + optionsBox.height / 2) - (cardBox.y + cardBox.height / 2))).toBeLessThan(3);
+      const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+      const color = await signIn.evaluate((element) => {
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d")!;
+        context.fillStyle = getComputedStyle(element).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data];
+      });
+      expect(color[1]).toBeGreaterThan(color[0] + 40);
+      expect(color[2]).toBeGreaterThan(color[0] + 40);
       await expect.poll(async () => {
         const box = (await actions.boundingBox())!;
         return Math.abs(box.y + box.height - viewport.height);
       }).toBeLessThan(2);
-      await page.screenshot({ path: test.info().outputPath("access-centered.png"), fullPage: true });
+      await page.screenshot({ path: test.info().outputPath("access-full-height.png"), fullPage: true });
 
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await page.getByRole("button", { name: "Email me a code", exact: true }).scrollIntoViewIfNeeded();
