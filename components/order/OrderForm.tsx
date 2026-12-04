@@ -2,7 +2,7 @@
 
 import { ChoiceButton } from "@/components/ui/choice-button";
 import { Label } from "@/components/ui/label";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -162,6 +162,7 @@ type OrderFormProps = {
   staffRestaurantSlug?: string;
   stripePaymentsEnabled?: boolean;
   onOrderCreated?: (order: LocalCustomerOrder) => void;
+  onCheckoutViewChange?: (isCheckoutView: boolean) => void;
 };
 
 type CartItem = {
@@ -432,6 +433,7 @@ export function OrderForm({
   staffRestaurantSlug,
   stripePaymentsEnabled = true,
   onOrderCreated,
+  onCheckoutViewChange,
 }: OrderFormProps) {
   const router = useRouter();
   const orderingClosed = !isStaffOrder && !customerOrderingOpen;
@@ -537,6 +539,9 @@ export function OrderForm({
   const [customizerError, setCustomizerError] = useState<string | null>(null);
   const [quantityPromptItem, setQuantityPromptItem] = useState<CartItem | null>(null);
   const [screen, setScreen] = useState<"menu" | "access" | "review">("menu");
+  useLayoutEffect(() => {
+    onCheckoutViewChange?.(!isStaffOrder && screen !== "menu");
+  }, [screen, isStaffOrder, onCheckoutViewChange]);
   const [offlineOrderCount, setOfflineOrderCount] = useState(() =>
     isStaffOrder ? readOfflineStaffOrders().length : 0,
   );
@@ -2696,7 +2701,7 @@ export function OrderForm({
                 <legend className="text-sm font-semibold text-stone-950">
                   Ready time
                 </legend>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="mt-2 grid grid-cols-2 gap-2">
                   {(["ASAP", "SCHEDULED"] as const).map((timing) => {
                     const TimingIcon =
                       timing === "ASAP" ? TimerIcon : CalendarClockIcon;

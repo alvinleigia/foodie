@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import type { CustomerAuthProviders } from "@/components/order/CustomerLoginForm";
+import { CustomerCheckoutHeader } from "@/components/order/CustomerCheckoutHeader";
 import { MembershipSwitcher } from "@/components/admin/MembershipSwitcher";
 import {
   OrderForm,
@@ -73,6 +75,7 @@ export function CustomerOrderPage({
   staffRestaurant,
   user,
 }: CustomerOrderPageProps) {
+  const [isCheckoutView, setIsCheckoutView] = useState(false);
   const customerContext = { orderingPointQrSlug, routeSlug };
   const staffOrderHref = staffRestaurant
     ? getStaffRestaurantOrderHref(staffRestaurant.slug)
@@ -112,9 +115,11 @@ export function CustomerOrderPage({
           />
         </>
       ) : (
+        <CustomerCheckoutHeader fixed={isCheckoutView}>
         <AppHeader
           activePath="/order"
           tone="customer"
+          className={isCheckoutView ? "mb-0" : undefined}
           customerMenu={{
             accountHref: customer
               ? withPublicCustomerContext("/account", customerContext)
@@ -131,9 +136,11 @@ export function CustomerOrderPage({
             privacyHref: getCustomerPrivacyHref(customerContext),
           }}
         />
+        </CustomerCheckoutHeader>
       )}
 
       <OrderForm
+        onCheckoutViewChange={setIsCheckoutView}
         customerOrderingOpen={customerOrderingOpen}
         closedMessage={closedMessage}
         customer={customer}

@@ -1,8 +1,10 @@
 import { OrderForm } from "@/components/order/OrderForm";
+import { CustomerOrderPage } from "@/components/order/CustomerOrderPage";
 import { getDefaultCheckoutPolicy } from "@/lib/checkout-policy";
 import { AppHeader } from "@/components/shared/AppHeader";
 
 export default function CheckoutStepsPreview({ mode = "guest", signedIn = false }: { mode?: string; signedIn?: boolean }) {
+  const Preview = mode === "staff" ? OrderForm : CustomerOrderPage;
   const policies = (["DINE_IN", "PICKUP", "DELIVERY"] as const).map((type) => ({
     ...getDefaultCheckoutPolicy(type),
     ...(mode === "restricted" ? { guestCheckoutEnabled: type === "DELIVERY", accountCheckoutEnabled: type !== "DELIVERY" } : {}),
@@ -11,8 +13,8 @@ export default function CheckoutStepsPreview({ mode = "guest", signedIn = false 
   return (
     <main data-customer-storefront="" className="min-h-screen bg-white p-4 text-stone-950 sm:p-8">
       <div className="mx-auto max-w-6xl">
-        <AppHeader tone="customer" customerMenu={{ orderHref: "/order", ordersHref: "/order/status", privacyHref: "/privacy" }} />
-        <OrderForm
+        {mode === "staff" ? <AppHeader tone="customer" customerMenu={{ orderHref: "/order", ordersHref: "/order/status", privacyHref: "/privacy" }} /> : null}
+        <Preview
           customer={signedIn || mode === "account" || mode === "missing" || mode === "pay-later" ? {
             name: mode === "missing" ? "" : "Demo Customer", email: "demo@example.com", phone: null,
           } : null}
@@ -21,7 +23,7 @@ export default function CheckoutStepsPreview({ mode = "guest", signedIn = false 
             serviceChargePickup: false, serviceChargeDelivery: false, tipsEnabled: false, tipPresetsBps: [] }}
           checkoutPolicies={policies}
           stripePaymentsEnabled={mode !== "pay-later"}
-          isStaffOrder={mode === "staff"}
+          {...(mode === "staff" ? { isStaffOrder: true } : {})}
           orderingPointQrSlug="qa-checkout"
           restaurant={{ name: "Test Restaurant", logoUrl: null, featuredImageUrl: null, orderingPointLabel: "London" }}
           initialMenuData={{
