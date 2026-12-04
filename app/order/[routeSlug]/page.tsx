@@ -33,7 +33,12 @@ export default async function RestaurantOrderPage(
     : null;
 
   return (
-    <AppShell topSpacing="compact" variant={user ? "dark" : "customer"} contentClassName="max-w-6xl space-y-6 pb-8">
+    <AppShell
+      topSpacing="compact"
+      variant={user ? "dark" : "customer"}
+      className="has-[[data-slot=customer-checkout-layout]]:pb-0"
+      contentClassName="max-w-6xl space-y-6 pb-8 has-[[data-slot=customer-checkout-layout]]:pb-0"
+    >
       {!user && restaurantWorkingHours ? (
         <RestaurantWorkingHoursWatcher workingHours={restaurantWorkingHours} orderingOpen={customerOrderingOpen} closedMessage={closedMessage} />
       ) : null}

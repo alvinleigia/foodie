@@ -58,6 +58,15 @@ test.describe("customer checkout bottom controls", () => {
         const box = (await actions.boundingBox())!;
         return Math.abs(box.y + box.height - viewport.height);
       }).toBeLessThan(2);
+      if (viewport.height >= 740) {
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+      }
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+      await expect.poll(async () => {
+        const cardBox = (await card.boundingBox())!;
+        return (await actions.boundingBox())!.y - cardBox.y - cardBox.height;
+      }).toBe(16);
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await page.screenshot({ path: test.info().outputPath("access-full-height.png"), fullPage: true });
 
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -93,6 +102,10 @@ test.describe("customer checkout bottom controls", () => {
       await page.keyboard.press("Escape");
       expect(summary!.y + summary!.height).toBeLessThanOrEqual(footer.y);
       expect(privacy!.y + privacy!.height).toBeLessThan(footer.y);
+      await expect.poll(async () => {
+        const cardBox = (await card.boundingBox())!;
+        return (await actions.boundingBox())!.y - cardBox.y - cardBox.height;
+      }).toBe(16);
       for (const button of await actions.getByRole("button").all()) {
         expect(await button.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       }

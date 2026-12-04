@@ -36,11 +36,15 @@ function getCountryName(countryCode: CountryCode) {
 }
 
 export const countryOptions = supportedCountryCodes
-  .map((countryCode) => ({
-    value: countryCode,
-    label: `${getCountryName(countryCode)} (+${getCountryCallingCode(countryCode)})`,
-    searchText: `${countryCode} +${getCountryCallingCode(countryCode)}`,
-  }))
+  .map((countryCode) => {
+    const name = getCountryName(countryCode);
+    return {
+      value: countryCode,
+      name,
+      label: `${name} (+${getCountryCallingCode(countryCode)})`,
+      searchText: `${countryCode} +${getCountryCallingCode(countryCode)}`,
+    };
+  })
   .sort((left, right) => left.label.localeCompare(right.label));
 
 export function isSupportedCountryCode(value: string): value is CountryCode {
