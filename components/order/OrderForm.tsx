@@ -73,6 +73,7 @@ import {
 } from "@/components/order/CustomerLoginForm";
 import { FulfilmentTypeSelector } from "@/components/order/FulfilmentTypeSelector";
 import { CustomerRestaurantHeader } from "@/components/order/CustomerRestaurantHeader";
+import { CustomerCheckoutLayout } from "@/components/order/CustomerCheckoutLayout";
 import { MenuItemDescription } from "@/components/order/MenuItemDescription";
 import { useOrderViewHistory } from "@/components/order/useOrderViewHistory";
 import { ButtonLabel } from "@/components/shared/ButtonLabel";
@@ -1737,6 +1738,87 @@ export function OrderForm({
     );
   }
 
+  const reviewBackAction = (
+    <Button
+      type="button"
+      variant="outline"
+      size="xl"
+      aria-label={isStaffOrder ? undefined : customer ? "Back to cart" : "Back to checkout"}
+      onClick={() => {
+        setError(null);
+        setShowCheckoutErrors(false);
+        if (!isStaffOrder && !customer) {
+          setScreen("access");
+        } else {
+          setScreen("menu");
+          if (!isStaffOrder) setIsCartOpen(true);
+        }
+      }}
+      disabled={isSubmitting}
+    >
+      <ButtonLabel icon={ArrowLeftIcon}>{isStaffOrder ? "Back to Menu" : "Back"}</ButtonLabel>
+    </Button>
+  );
+
+  const accessBackAction = (
+    <Button type="button" variant="outline" size="xl"
+      onClick={() => { setError(null); setScreen("menu"); setIsCartOpen(true); }}>
+      <ButtonLabel icon={ArrowLeftIcon}>Back to cart</ButtonLabel>
+    </Button>
+  );
+
+  const accessPrimaryAction = customer ? (
+    <Button size="xl" onClick={() => {
+      setShowCheckoutErrors(true);
+      if (hasContactErrors) {
+        setIsCompletingAccountDetails(true);
+        return;
+      }
+      setError(null);
+      setShowCheckoutErrors(false);
+      setIsCompletingAccountDetails(false);
+      setScreen("review");
+    }}>Continue to review</Button>
+  ) : undefined;
+
+  const reviewPrimaryAction = (
+  <Button
+    type="button"
+    size="xl"
+    onClick={confirmOrder}
+    disabled={orderingClosed || isSubmitting || cartItems.length === 0}
+  >
+    {isSubmitting ? (
+      <span className="inline-flex items-center gap-2">
+        <Spinner className="text-white" />
+        {openDineInOrder
+          ? "Adding Items..."
+          : isStaffOrder
+            ? "Placing Order..."
+            : draft.paymentTiming === "ONLINE"
+              ? "Opening Payment..."
+              : "Placing Order..."}
+      </span>
+    ) : (
+      <ButtonLabel
+        icon={
+          isStaffOrder || draft.paymentTiming === "PAY_LATER"
+            ? SendIcon
+            : CreditCardIcon
+        }
+      >
+        {openDineInOrder
+          ? "Add Items"
+          : isStaffOrder
+            ? "Confirm Order"
+            : draft.paymentTiming === "ONLINE"
+              ? "Proceed to Payment"
+              : "Place Order"}
+      </ButtonLabel>
+    )}
+  </Button>
+  );
+
   const contactDetails = (
     <section
       aria-labelledby="contact-details-heading"
@@ -2297,12 +2379,9 @@ export function OrderForm({
       </AlertDialog>
 
       {screen === "access" ? (
-        <Card className="mx-auto max-w-xl rounded-xl border-stone-200 bg-white">
+        <CustomerCheckoutLayout centered backAction={accessBackAction} primaryAction={accessPrimaryAction}>
+        <Card className="mx-auto w-full max-w-xl rounded-xl border-stone-200 bg-white">
           <CardHeader ref={reviewHeaderRef} tabIndex={-1} className="px-6 pt-6 outline-none">
-            <Button type="button" variant="ghost" size="sm" className="mb-2 w-fit"
-              onClick={() => { setError(null); setScreen("menu"); setIsCartOpen(true); }}>
-              <ButtonLabel icon={ArrowLeftIcon}>Back to cart</ButtonLabel>
-            </Button>
             <SectionHeader eyebrow="Checkout" title="Continue to checkout" tone="customer" className="mb-0" />
           </CardHeader>
           <CardContent className="grid gap-5 px-6 pb-6">
@@ -2319,26 +2398,22 @@ export function OrderForm({
                     {normalizedContactPhone ? <p>{normalizedContactPhone}</p> : null}
                   </div>
                 )}
-                <Button size="xl" onClick={() => {
-                  setShowCheckoutErrors(true);
-                  if (hasContactErrors) {
-                    setIsCompletingAccountDetails(true);
-                    return;
-                  }
-                  setError(null);
-                  setShowCheckoutErrors(false);
-                  setIsCompletingAccountDetails(false);
-                  setScreen("review");
-                }}>Continue to review</Button>
               </>
             ) : (
               <>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div data-slot="checkout-access-options" className={`grid items-center gap-4 ${accountAccessAvailable && guestAccessAvailable ? "sm:min-h-20 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" : "grid-cols-1"}`}>
                   {accountAccessAvailable ? (
                     <ChoiceButton selected={effectiveCheckoutMode === "ACCOUNT"} size="xl"
                       onClick={() => chooseCheckoutMode("ACCOUNT")}>
                       <ButtonLabel icon={LogInIcon}>Sign in</ButtonLabel>
                     </ChoiceButton>
+                  ) : null}
+                  {accountAccessAvailable && guestAccessAvailable ? (
+                    <div data-slot="checkout-access-divider" aria-hidden="true" className="flex items-center gap-3 self-stretch text-stone-500 sm:flex-col sm:gap-2">
+                      <span className="h-px flex-1 bg-stone-200 sm:h-auto sm:w-px" />
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full border border-stone-200 bg-white text-xs font-medium">or</span>
+                      <span className="h-px flex-1 bg-stone-200 sm:h-auto sm:w-px" />
+                    </div>
                   ) : null}
                   {guestAccessAvailable ? (
                     <Button variant="outline" size="xl" onClick={() => chooseCheckoutMode("GUEST")}>
@@ -2365,9 +2440,12 @@ export function OrderForm({
             )}
           </CardContent>
         </Card>
+        </CustomerCheckoutLayout>
       ) : screen === "review" ? (
+        <CustomerCheckoutLayout enabled={!isStaffOrder} backAction={reviewBackAction} primaryAction={reviewPrimaryAction}>
         <Card className="overflow-hidden rounded-xl border-stone-200 bg-white shadow-[0_20px_60px_rgba(15,118,110,0.08)]">
           <CardHeader ref={reviewHeaderRef} tabIndex={-1} className="px-6 pt-6 outline-none">
+            {isStaffOrder ? (
             <Button
               type="button"
               variant="ghost"
@@ -2387,6 +2465,7 @@ export function OrderForm({
             >
               <ButtonLabel icon={ArrowLeftIcon}>{isStaffOrder || customer ? "Back to cart" : "Back to checkout"}</ButtonLabel>
             </Button>
+            ) : null}
             <SectionHeader
               eyebrow="Review order"
               tone={isStaffOrder ? "themed" : "customer"}
@@ -2947,64 +3026,15 @@ export function OrderForm({
               </div>
             ) : null}
 
-            <div
-              className={
-                isStaffOrder
-                  ? "grid gap-3 border-t border-stone-200 pt-4 sm:grid-cols-2"
-                  : "grid gap-3 sm:grid-cols-2"
-              }
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="xl"
-                onClick={() => {
-                  setError(null);
-                  setShowCheckoutErrors(false);
-                  setScreen("menu");
-                }}
-                disabled={isSubmitting}
-              >
-                <ButtonLabel icon={ArrowLeftIcon}>Back to Menu</ButtonLabel>
-              </Button>
-              <Button
-                type="button"
-                size="xl"
-                onClick={confirmOrder}
-                disabled={orderingClosed || isSubmitting || cartItems.length === 0}
-              >
-                {isSubmitting ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Spinner className="text-white" />
-                    {openDineInOrder
-                      ? "Adding Items..."
-                      : isStaffOrder
-                        ? "Placing Order..."
-                        : draft.paymentTiming === "ONLINE"
-                          ? "Opening Payment..."
-                          : "Placing Order..."}
-                  </span>
-                ) : (
-                  <ButtonLabel
-                    icon={
-                      isStaffOrder || draft.paymentTiming === "PAY_LATER"
-                        ? SendIcon
-                        : CreditCardIcon
-                    }
-                  >
-                    {openDineInOrder
-                      ? "Add Items"
-                      : isStaffOrder
-                        ? "Confirm Order"
-                        : draft.paymentTiming === "ONLINE"
-                          ? "Proceed to Payment"
-                          : "Place Order"}
-                  </ButtonLabel>
-                )}
-              </Button>
-            </div>
+            {isStaffOrder ? (
+              <div className="grid gap-3 border-t border-stone-200 pt-4 sm:grid-cols-2">
+                {reviewBackAction}
+                {reviewPrimaryAction}
+              </div>
+            ) : null}
           </CardContent>
         </Card>
+        </CustomerCheckoutLayout>
       ) : (
       <Card
         className={
