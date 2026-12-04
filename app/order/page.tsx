@@ -53,7 +53,7 @@ export default async function OrderPage(props: PageProps<"/order">) {
     <AppShell
       topSpacing="compact"
       variant={user ? "dark" : "customer"}
-      className="has-[[data-slot=customer-checkout-layout]]:pb-0"
+      className="has-[[data-slot=customer-checkout-layout]]:min-h-dvh has-[[data-slot=customer-checkout-layout]]:pb-0"
       contentClassName="max-w-6xl space-y-6 pb-8 has-[[data-slot=customer-checkout-layout]]:pb-0"
     >
       {!user && restaurantWorkingHours ? (

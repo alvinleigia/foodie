@@ -5,6 +5,55 @@ const fixtureUrl = process.env.E2E_CHECKOUT_STEPS_URL;
 test.describe("customer checkout bottom controls", () => {
   test.skip(!fixtureUrl, "Set E2E_CHECKOUT_STEPS_URL to the isolated checkout fixture.");
 
+  for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
+    test(`mobile browser bars do not leave space below access card at ${viewport.width}px`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+      try {
+        const page = await context.newPage();
+        await page.route("**/api/orders**", (route) => route.abort());
+        await page.goto(fixtureUrl!);
+        // Headless browsers have no address bar: model legacy vh retaining its
+        // larger height while the visible (dynamic) viewport becomes shorter.
+        await page.addStyleTag({ content: "@layer utilities { .min-h-screen { min-height: calc(100dvh + var(--qa-browser-bars, 0px)); } }" });
+        await page.getByRole("button", { name: "Add", exact: true }).last().click();
+        await page.getByRole("button", { name: "View Cart", exact: true }).click();
+        await page.getByRole("button", { name: "Review Order", exact: true }).click();
+        const card = page.locator('[data-slot="customer-checkout-content"] [data-slot="card"]').first();
+        const actions = page.locator('[data-slot="customer-checkout-actions"]');
+        for (const toolbarHeight of [96, 0, 120]) {
+          await page.setViewportSize({ width: viewport.width, height: viewport.height - toolbarHeight });
+          await page.evaluate((height) => document.documentElement.style.setProperty("--qa-browser-bars", `${height}px`), toolbarHeight);
+          await expect.poll(async () => {
+            await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+            const box = (await card.boundingBox())!;
+            return Math.round((await actions.boundingBox())!.y - box.y - box.height);
+          }).toBe(16);
+          if (viewport.height - toolbarHeight >= 740) {
+            expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+          }
+          await page.screenshot({ path: test.info().outputPath(`access-browser-bars-${toolbarHeight}.png`) });
+        }
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await page.getByRole("button", { name: "Email me a code", exact: true }).scrollIntoViewIfNeeded();
+        await expect(actions).toBeInViewport();
+        await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
+        await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+        await expect.poll(async () => {
+          const box = (await card.boundingBox())!;
+          return Math.round((await actions.boundingBox())!.y - box.y - box.height);
+        }).toBe(16);
+        await actions.getByRole("button", { name: "Back to checkout", exact: true }).click();
+        await expect.poll(async () => {
+          await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+          const box = (await card.boundingBox())!;
+          return Math.round((await actions.boundingBox())!.y - box.y - box.height);
+        }).toBe(16);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
   for (const viewport of [
     { width: 320, height: 740 },
     { width: 390, height: 844 },
