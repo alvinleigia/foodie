@@ -48,7 +48,7 @@ export function CustomerCheckoutLayout({
     <div ref={containerRef} data-slot="customer-checkout-layout" className="pb-[calc(var(--checkout-actions-height,5rem)+1rem)]">
       <div
         data-slot="customer-checkout-content"
-        className={centered ? "flex min-h-[max(0px,calc(100dvh-var(--checkout-top,0px)-var(--checkout-actions-height,5rem)))] flex-col justify-center py-6" : undefined}
+        className={centered ? "flex min-h-[max(0px,calc(100dvh-var(--checkout-top,0px)-var(--checkout-actions-height,5rem)))] flex-col" : undefined}
       >
         {children}
       </div>
