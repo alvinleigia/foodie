@@ -84,7 +84,10 @@ test.describe("ordering view navigation", () => {
       await forward(page);
       await expect(page.getByRole("heading", { name: "Continue to checkout", exact: true })).toBeInViewport();
       await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
-      await page.getByRole("button", { name: "Back to Menu", exact: true }).click();
+      await page.getByRole("button", { name: "Back to checkout", exact: true }).click();
+      await page.getByRole("button", { name: "Back to cart", exact: true }).click();
+      await expect(cart).toBeVisible();
+      await cart.getByRole("button", { name: "Close", exact: true }).click();
       await expect(page.getByRole("navigation", { name: "Menu categories" })).toBeVisible();
       await expect(cart).toHaveCount(0);
       await forward(page);

@@ -1,5 +1,6 @@
 import { OrderForm } from "@/components/order/OrderForm";
 import { getDefaultCheckoutPolicy } from "@/lib/checkout-policy";
+import { AppHeader } from "@/components/shared/AppHeader";
 
 export default function CheckoutStepsPreview({ mode = "guest", signedIn = false }: { mode?: string; signedIn?: boolean }) {
   const policies = (["DINE_IN", "PICKUP", "DELIVERY"] as const).map((type) => ({
@@ -10,6 +11,7 @@ export default function CheckoutStepsPreview({ mode = "guest", signedIn = false 
   return (
     <main data-customer-storefront="" className="min-h-screen bg-white p-4 text-stone-950 sm:p-8">
       <div className="mx-auto max-w-6xl">
+        <AppHeader tone="customer" customerMenu={{ orderHref: "/order", ordersHref: "/order/status", privacyHref: "/privacy" }} />
         <OrderForm
           customer={signedIn || mode === "account" || mode === "missing" || mode === "pay-later" ? {
             name: mode === "missing" ? "" : "Demo Customer", email: "demo@example.com", phone: null,
