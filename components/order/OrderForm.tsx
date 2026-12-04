@@ -556,9 +556,12 @@ export function OrderForm({
 
   useOrderViewHistory({
     view: quantityPromptItem ? "quantity" : customizer ? "customize" : isCartOpen ? "cart" : screen,
-    snapshot: { screen, isCartOpen, focusedCartDrinkId, customizer, quantityPromptItem },
+    snapshot: { screen, checkoutMode: draft.checkoutMode, isCartOpen, focusedCartDrinkId, customizer, quantityPromptItem },
     canRestore: (snapshot) => snapshot.screen === "menu" || cartItems.length > 0,
     restore: (snapshot) => {
+      if (!isStaffOrder && !customer && snapshot.checkoutMode !== draft.checkoutMode) {
+        chooseCheckoutMode(snapshot.checkoutMode);
+      }
       setScreen(snapshot.screen);
       setIsCartOpen(snapshot.isCartOpen);
       setFocusedCartDrinkId(snapshot.focusedCartDrinkId);

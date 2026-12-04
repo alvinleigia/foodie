@@ -84,6 +84,18 @@ test.describe("separate customer checkout access", () => {
     await expect(page.getByRole("button", { name: "Email me a code", exact: true })).toBeVisible();
   });
 
+  test("Forward restores the guest checkout mode after trying sign-in", async ({ page }) => {
+    await openCheckout(page);
+    await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
+    await page.getByLabel("Full name", { exact: true }).fill("Guest Customer");
+    await page.getByRole("button", { name: "Back to checkout", exact: true }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Email me a code", exact: true })).toBeVisible();
+    await page.evaluate(() => history.forward());
+    await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Guest Customer");
+    await expect(page.getByText("Guest orders require online payment. No account will be created.", { exact: true })).toBeVisible();
+  });
+
   test("missing account details are completed before review", async ({ page }) => {
     await openCheckout(page, "missing");
     await expect(page.getByRole("heading", { name: "Continue to checkout", exact: true })).toBeVisible();
