@@ -84,6 +84,42 @@ test.describe("separate customer checkout access", () => {
     await expect(page.getByRole("button", { name: "Email me a code", exact: true })).toBeVisible();
   });
 
+  for (const { code, name, width } of [
+    { code: "GB", name: "United Kingdom", width: 390 },
+    { code: "IN", name: "India", width: 1440 },
+  ]) {
+    test(`delivery country displays names, defaults to ${code} and submits the selected code`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const url = new URL(fixtureUrl!);
+      url.searchParams.set("country", code);
+      await page.goto(url.toString());
+      await page.getByRole("button", { name: "Add", exact: true }).last().click();
+      await page.getByRole("button", { name: "View Cart", exact: true }).click();
+      await page.getByRole("button", { name: "Review Order", exact: true }).click();
+      await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
+      await page.locator("label").filter({ has: page.getByRole("radio", { name: "Delivery", exact: true }) }).click();
+      const country = page.getByRole("combobox", { name: "Country", exact: true });
+      await expect(country).toHaveText(name);
+      await expect(page.getByLabel("Country code", { exact: true })).toHaveCount(0);
+      await country.click();
+      await page.getByRole("option", { name: "Ireland", exact: true }).click();
+      await expect(country).toHaveText("Ireland");
+      await expect(page.getByRole("combobox", { name: "Phone country", exact: true })).toContainText(code);
+      await page.getByLabel("Full name", { exact: true }).fill("Guest Customer");
+      await page.getByLabel("Email address (required)", { exact: true }).fill("guest@example.com");
+      await page.getByLabel("Mobile number (required)", { exact: true }).fill(code === "GB" ? "07123456789" : "9876543210");
+      await page.getByLabel("Address line 1", { exact: true }).fill("1 Test Street");
+      await page.getByLabel("Town or city", { exact: true }).fill("Dublin");
+      await page.getByLabel("Postcode", { exact: true }).fill("D02 X285");
+      const requestPromise = page.waitForRequest((request) => request.url().includes("/api/orders?") && request.method() === "POST");
+      await page.getByRole("button", { name: "Proceed to Payment", exact: true }).click();
+      expect((await requestPromise).postDataJSON()).toMatchObject({
+        fulfilmentType: "DELIVERY", deliveryAddress: { countryCode: "IE" },
+      });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+  }
+
   test("Forward restores the guest checkout mode after trying sign-in", async ({ page }) => {
     await openCheckout(page);
     await page.getByRole("button", { name: "Guest checkout", exact: true }).click();

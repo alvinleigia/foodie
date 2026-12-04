@@ -2,8 +2,10 @@ import { OrderForm } from "@/components/order/OrderForm";
 import { CustomerOrderPage } from "@/components/order/CustomerOrderPage";
 import { getDefaultCheckoutPolicy } from "@/lib/checkout-policy";
 import { AppHeader } from "@/components/shared/AppHeader";
+import { AppShell } from "@/components/shared/AppShell";
+import type { CountryCode } from "libphonenumber-js";
 
-export default function CheckoutStepsPreview({ mode = "guest", signedIn = false }: { mode?: string; signedIn?: boolean }) {
+export default function CheckoutStepsPreview({ mode = "guest", signedIn = false, countryCode = "GB" }: { mode?: string; signedIn?: boolean; countryCode?: CountryCode }) {
   const Preview = mode === "staff" ? OrderForm : CustomerOrderPage;
   const policies = (["DINE_IN", "PICKUP", "DELIVERY"] as const).map((type) => ({
     ...getDefaultCheckoutPolicy(type),
@@ -11,8 +13,12 @@ export default function CheckoutStepsPreview({ mode = "guest", signedIn = false 
     ...(mode === "pay-later" ? { guestCheckoutEnabled: false, onlinePaymentEnabled: false, defaultPaymentTiming: "PAY_LATER" as const } : {}),
   }));
   return (
-    <main data-customer-storefront="" className="min-h-screen bg-white p-4 text-stone-950 sm:p-8">
-      <div className="mx-auto max-w-6xl">
+    <AppShell
+      topSpacing="compact"
+      variant="customer"
+      className="has-[[data-slot=customer-checkout-layout]]:pb-0"
+      contentClassName="max-w-6xl space-y-6 pb-8 has-[[data-slot=customer-checkout-layout]]:pb-0"
+    >
         {mode === "staff" ? <AppHeader tone="customer" customerMenu={{ orderHref: "/order", ordersHref: "/order/status", privacyHref: "/privacy" }} /> : null}
         <Preview
           customer={signedIn || mode === "account" || mode === "missing" || mode === "pay-later" ? {
@@ -27,7 +33,7 @@ export default function CheckoutStepsPreview({ mode = "guest", signedIn = false 
           orderingPointQrSlug="qa-checkout"
           restaurant={{ name: "Test Restaurant", logoUrl: null, featuredImageUrl: null, orderingPointLabel: "London" }}
           initialMenuData={{
-            countryCode: "GB", currency: "GBP",
+            countryCode, currency: "GBP",
             taxPricing: { pricingMode: "INCLUSIVE", taxRateBps: 0, taxesByMenuItemId: {}, taxOverridesByFulfilmentType: {} },
             categories: Array.from({ length: 7 }, (_, index) => ({
               id: `category-${index}`, organizationId: "qa", slug: `category-${index}`, name: `Category ${index + 1}`,
@@ -46,7 +52,6 @@ export default function CheckoutStepsPreview({ mode = "guest", signedIn = false 
             })),
           }}
         />
-      </div>
-    </main>
+    </AppShell>
   );
 }

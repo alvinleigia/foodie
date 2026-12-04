@@ -103,6 +103,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -126,6 +127,7 @@ import {
 import type { RestaurantChargeSettings } from "@/lib/restaurant-charge-settings";
 import {
   DEFAULT_COUNTRY_CODE,
+  countryOptions,
   isSupportedCountryCode,
 } from "@/lib/countries";
 import { toLocalDateTimeInputValue } from "@/lib/order-fulfilment-time";
@@ -756,8 +758,8 @@ export function OrderForm({
       : null;
   const deliveryCountryCodeError =
     draft.fulfilmentType === "DELIVERY" &&
-    draft.deliveryCountryCode.trim().length !== 2
-      ? "Enter a two-letter country code."
+    !isSupportedCountryCode(draft.deliveryCountryCode)
+      ? "Select a country."
       : null;
   const scheduledFulfilmentError =
     supportsScheduledFulfilment(draft.fulfilmentType) &&
@@ -1539,9 +1541,9 @@ export function OrderForm({
       (!draft.deliveryAddressLine1.trim() ||
         !draft.deliveryCity.trim() ||
         !draft.deliveryPostalCode.trim() ||
-        draft.deliveryCountryCode.trim().length !== 2)
+        !isSupportedCountryCode(draft.deliveryCountryCode))
     ) {
-      setError("Enter the delivery address, town or city, postcode, and two-letter country code.");
+      setError("Enter the delivery address, town or city, postcode, and country.");
       return;
     }
 
@@ -2655,30 +2657,35 @@ export function OrderForm({
                     />
                   </FormField>
                   <FormField
-                    label="Country code"
+                    label="Country"
                     error={showCheckoutErrors ? deliveryCountryCodeError : null}
                     errorId="delivery-country-error"
                   >
-                    <Input
+                    <Select
                       autoComplete="country"
                       value={draft.deliveryCountryCode}
                       disabled={isSubmitting}
-                      maxLength={2}
-                      placeholder="GB"
-                      aria-invalid={showCheckoutErrors && Boolean(deliveryCountryCodeError)}
-                      aria-describedby={
-                        showCheckoutErrors && deliveryCountryCodeError
-                          ? "delivery-country-error"
-                          : undefined
-                      }
-                      onChange={(event) => {
-                        updateDraft(
-                          "deliveryCountryCode",
-                          event.target.value.toUpperCase(),
-                        );
+                      onValueChange={(countryCode) => {
+                        if (!isSupportedCountryCode(countryCode)) return;
+                        updateDraft("deliveryCountryCode", countryCode);
                         setError(null);
                       }}
-                    />
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select country" />
+                      </SelectTrigger>
+                      <SelectContent
+                        data-customer-storefront={isStaffOrder ? undefined : ""}
+                        data-theme-static={isStaffOrder ? undefined : ""}
+                        position="popper"
+                      >
+                        {countryOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </FormField>
                 </div>
                 <FormField label="Delivery instructions (optional)">
