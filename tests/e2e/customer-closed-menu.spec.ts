@@ -148,6 +148,7 @@ test.describe("customer menu outside working hours", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Add to Cart", exact: true }).click();
     await page.getByRole("button", { name: "View Cart", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Review Order", exact: true }).click();
+    await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Review and pay", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Proceed to Payment", exact: true })).toBeEnabled();
   });
@@ -160,6 +161,7 @@ test.describe("customer menu outside working hours", () => {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("button", { name: "View Cart", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Review Order", exact: true }).click();
+    await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
     // Keep the browser's simulated boundary and the server fixture in the same open/closed state.
     const tomorrow = new Date(`${getCurrentBusinessDate("Europe/London")}T03:00:00Z`);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);

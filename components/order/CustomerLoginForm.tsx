@@ -41,6 +41,7 @@ type CustomerLoginFormProps = {
   orderingPointQrSlug?: string;
   routeSlug?: string;
   onSignedIn?: (contact: { email?: string; phone?: string }) => void;
+  onBeforeRedirect?: () => void;
   providers: CustomerAuthProviders;
   redirectTo?: string;
   title?: string;
@@ -53,6 +54,7 @@ export function CustomerLoginForm({
   orderingPointQrSlug,
   routeSlug,
   onSignedIn,
+  onBeforeRedirect,
   providers,
   redirectTo,
   title = "Sign in to continue",
@@ -117,6 +119,7 @@ export function CustomerLoginForm({
           fallbackError: `${providerLabel} sign-in is temporarily unavailable.`,
         },
       );
+      onBeforeRedirect?.();
       window.location.assign(response.authorizationUrl);
     } catch (loginError) {
       setError(
@@ -190,7 +193,7 @@ export function CustomerLoginForm({
       toast.success("Signed in successfully.");
 
       if (onSignedIn) {
-        onSignedIn({ phone });
+        onSignedIn({ email });
       } else {
         router.replace(getRedirectTarget());
         router.refresh();
@@ -266,7 +269,7 @@ export function CustomerLoginForm({
       toast.success("Signed in successfully.");
 
       if (onSignedIn) {
-        onSignedIn({ email });
+        onSignedIn({ phone });
       } else {
         router.replace(getRedirectTarget());
         router.refresh();
