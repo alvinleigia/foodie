@@ -45,7 +45,7 @@ import {
 } from "@/lib/currency-money";
 import { getCustomerPaymentReturnHref, getCustomerPrivacyHref } from "@/lib/customer-navigation";
 import { saveCustomerPaymentReturn } from "@/lib/customer-payment-return";
-import { clearCustomerCart, readCustomerCart, saveCustomerCart, saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
+import { clearCustomerCart, clearStaffCart, readCustomerCart, readStaffCart, saveCustomerCart, saveStaffCart, saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
 import {
   calculateMultiTaxPricing,
   type TaxComponentInput,
@@ -163,6 +163,7 @@ type OrderFormProps = {
   orderingPointQrSlug?: string;
   routeSlug?: string;
   staffRestaurantSlug?: string;
+  staffUserId?: string;
   stripePaymentsEnabled?: boolean;
   onOrderCreated?: (order: LocalCustomerOrder) => void;
   onCheckoutViewChange?: (isCheckoutView: boolean) => void;
@@ -434,6 +435,7 @@ export function OrderForm({
   orderingPointQrSlug,
   routeSlug,
   staffRestaurantSlug,
+  staffUserId,
   stripePaymentsEnabled = true,
   onOrderCreated,
   onCheckoutViewChange,
@@ -532,7 +534,11 @@ export function OrderForm({
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [hydratedCartScope, setHydratedCartScope] = useState<string | null>(null);
   const cartStorageScope = menuCategories[0]?.organizationId
-    ? JSON.stringify([menuCategories[0].organizationId, orderingPointQrSlug ?? null, routeSlug ?? null])
+    ? isStaffOrder
+      ? staffUserId
+        ? JSON.stringify([menuCategories[0].organizationId, staffUserId, staffRestaurantSlug ?? null, orderingPointQrSlug ?? null, routeSlug ?? null, openDineInOrder?.id ?? null])
+        : null
+      : JSON.stringify([menuCategories[0].organizationId, orderingPointQrSlug ?? null, routeSlug ?? null])
     : null;
   const [error, setError] = useState<string | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
@@ -611,12 +617,12 @@ export function OrderForm({
   }, [customer, initialOperatingCountryCode, checkoutPolicies]);
 
   useEffect(() => {
-    if (isStaffOrder || isLoadingMenu || menuError || !cartStorageScope || hydratedCartScope === cartStorageScope) return;
+    if (isLoadingMenu || menuError || !cartStorageScope || hydratedCartScope === cartStorageScope) return;
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      const signInItems = takeCheckoutAfterSignIn();
-      const savedItems = signInItems ?? readCustomerCart(cartStorageScope) ?? [];
+      const signInItems = isStaffOrder ? null : takeCheckoutAfterSignIn();
+      const savedItems = signInItems ?? (isStaffOrder ? readStaffCart(cartStorageScope) : readCustomerCart(cartStorageScope)) ?? [];
       const restored: CartItem[] = [];
       let quantitiesAdjusted = false;
       for (const saved of savedItems) {
@@ -658,8 +664,9 @@ export function OrderForm({
   }, [isStaffOrder, isLoadingMenu, menuError, menuCategories, cartStorageScope, hydratedCartScope]);
 
   useEffect(() => {
-    if (isStaffOrder || isLoadingMenu || menuError || !cartStorageScope || hydratedCartScope !== cartStorageScope) return;
-    saveCustomerCart(cartStorageScope, cartItems);
+    if (isLoadingMenu || menuError || !cartStorageScope || hydratedCartScope !== cartStorageScope) return;
+    if (isStaffOrder) saveStaffCart(cartStorageScope, cartItems);
+    else saveCustomerCart(cartStorageScope, cartItems);
   }, [isStaffOrder, isLoadingMenu, menuError, cartStorageScope, hydratedCartScope, cartItems]);
 
   useEffect(() => {
@@ -1654,6 +1661,7 @@ export function OrderForm({
           endpoint,
           payload: requestPayload,
         });
+        if (cartStorageScope) clearStaffCart(cartStorageScope);
         setOfflineOrderCount(pending);
         setCartItems([]);
         setIsSubmitting(false);
@@ -1679,9 +1687,14 @@ export function OrderForm({
       return;
     }
 
-    if (!isStaffOrder && cartStorageScope) clearCustomerCart(cartStorageScope);
+    if (cartStorageScope) {
+      if (isStaffOrder) clearStaffCart(cartStorageScope);
+      else clearCustomerCart(cartStorageScope);
+    }
 
     if (openDineInOrder && isStaffOrder && staffRestaurantSlug) {
+      setCartItems([]);
+      setIsSubmitting(false);
       toast.success(`Items added to check #${openDineInOrder.orderNo}.`);
       router.push(
         `/restaurants/${encodeURIComponent(staffRestaurantSlug)}/orders`,

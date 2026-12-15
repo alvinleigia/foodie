@@ -119,6 +119,7 @@ export default async function StaffRestaurantOrderPage({
           slug: access.restaurant.slug,
         }}
         user={{
+          id: session.user.id,
           name: session.user.name,
           permissions: session.user.permissions,
           role: session.user.role,

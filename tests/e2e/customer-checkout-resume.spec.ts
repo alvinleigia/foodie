@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clearCustomerCart, readCustomerCart, saveCustomerCart, saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
+import { clearCustomerCart, clearStaffCart, readCustomerCart, readStaffCart, saveCustomerCart, saveStaffCart, saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
 
 test("sign-in cart storage excludes identity and pricing, is scoped, expiring and single-use", () => {
   const values = new Map<string, string>();
@@ -85,6 +85,34 @@ test("reload cart is reusable, scoped, expiring and excludes cached pricing or i
   }
 });
 
+test("staff cart storage is separate, expires and excludes identity or cached prices", () => {
+  const values = new Map<string, string>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { sessionStorage: {
+    setItem: (key: string, value: string) => values.set(key, value),
+    getItem: (key: string) => values.get(key) ?? null,
+    removeItem: (key: string) => values.delete(key),
+  } } });
+  try {
+    const items = [{ drinkId: "burger", quantity: 2, notes: "No onions", modifierSelections: [], customerName: "Private name", unitPrice: "999.00" }];
+    saveStaffCart("restaurant:user:check", items);
+    expect(readStaffCart("restaurant:user:check")).toEqual([{ drinkId: "burger", quantity: 2, notes: "No onions", modifierSelections: [] }]);
+    expect(readCustomerCart("restaurant:user:check")).toBeNull();
+    expect(readStaffCart("restaurant:another-user:check")).toBeNull();
+    const [key, value] = [...values.entries()][0];
+    expect(value).not.toContain("Private name");
+    expect(value).not.toContain("999.00");
+    values.set(key, JSON.stringify({ ...JSON.parse(value), expiresAt: 0 }));
+    expect(readStaffCart("restaurant:user:check")).toBeNull();
+    saveStaffCart("restaurant:user:check", items);
+    clearStaffCart("restaurant:user:check");
+    expect(values.size).toBe(0);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
 test("blocked browser storage does not prevent ordering or sign-in", () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, "window");
   Object.defineProperty(globalThis, "window", { configurable: true, value: {
@@ -94,6 +122,9 @@ test("blocked browser storage does not prevent ordering or sign-in", () => {
   try {
     const items = [{ drinkId: "burger", quantity: 1, notes: "", modifierSelections: [] }];
     expect(() => saveCustomerCart("one", items)).not.toThrow();
+    expect(() => saveStaffCart("one", items)).not.toThrow();
+    expect(() => clearStaffCart("one")).not.toThrow();
+    expect(readStaffCart("one")).toBeNull();
     expect(() => clearCustomerCart("one")).not.toThrow();
     expect(() => saveCheckoutForSignIn(items)).not.toThrow();
     expect(readCustomerCart("one")).toBeNull();

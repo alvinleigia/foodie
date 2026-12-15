@@ -69,6 +69,7 @@ export async function getPublicOrderRouteContext({
   const user =
     session?.user.kind === "staff"
       ? {
+          id: session.user.id,
           name: session.user.name,
           permissions: session.user.permissions,
           role: session.user.role as MembershipRole,

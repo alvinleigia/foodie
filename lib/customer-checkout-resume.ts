@@ -76,8 +76,24 @@ export function readCustomerCart(scope: string): ResumeItems | null {
 }
 
 export function clearCustomerCart(scope: string) {
+  clearSelections(`foodie-customer-cart:${scope}`);
+}
+
+export function saveStaffCart(scope: string, items: ResumeItems) {
+  saveSelections(`foodie-staff-cart:${scope}`, items, 24 * 60 * 60 * 1000);
+}
+
+export function readStaffCart(scope: string): ResumeItems | null {
+  return readSelections(`foodie-staff-cart:${scope}`);
+}
+
+export function clearStaffCart(scope: string) {
+  clearSelections(`foodie-staff-cart:${scope}`);
+}
+
+function clearSelections(key: string) {
   try {
-    window.sessionStorage.removeItem(`foodie-customer-cart:${scope}`);
+    window.sessionStorage.removeItem(key);
   } catch {
     // Storage may be disabled by the browser.
   }
