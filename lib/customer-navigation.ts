@@ -65,6 +65,16 @@ export function getCustomerPrivacyHref(
   return withPublicCustomerContext("/privacy", context);
 }
 
+export function getCustomerPaymentReturnHref(
+  orderId: string,
+  context: PublicCustomerContextOptions,
+) {
+  return withPublicCustomerContext(
+    `/order/payment/return?order_id=${encodeURIComponent(orderId)}`,
+    context,
+  );
+}
+
 export function getCustomerLoginHref({
   orderingPointQrSlug,
   routeSlug,

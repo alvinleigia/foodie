@@ -20,27 +20,65 @@ function storageKey() {
   return `foodie-checkout-sign-in:${window.location.pathname}${window.location.search}`;
 }
 
-// Only cart selections survive the OAuth round trip, never contact details or prices.
+function saveSelections(key: string, items: ResumeItems, lifetimeMs: number) {
+  try {
+    if (!items.length) {
+      window.sessionStorage.removeItem(key);
+      return;
+    }
+    window.sessionStorage.setItem(key, JSON.stringify({
+      items: items.map((item) => ({
+        drinkId: item.drinkId,
+        quantity: item.quantity,
+        notes: item.notes,
+        modifierSelections: item.modifierSelections.map(({ groupId, modifierId, quantity }) => ({ groupId, modifierId, quantity })),
+      })),
+      expiresAt: Date.now() + lifetimeMs,
+    }));
+  } catch {
+    // Ordering must still work when browser storage is unavailable.
+  }
+}
+
+function readSelections(key: string, singleUse = false): ResumeItems | null {
+  try {
+    const value = window.sessionStorage.getItem(key);
+    if (!value) return null;
+    if (singleUse) window.sessionStorage.removeItem(key);
+    const parsed = resumeSchema.safeParse(JSON.parse(value));
+    if (parsed.success && parsed.data.expiresAt > Date.now()) return parsed.data.items;
+  } catch {
+    // Invalid saved data is discarded rather than blocking the menu.
+  }
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Storage may be disabled by the browser.
+  }
+  return null;
+}
+
+// Store selections only, never customer contact details or cached prices.
 export function saveCheckoutForSignIn(items: ResumeItems) {
-  window.sessionStorage.setItem(storageKey(), JSON.stringify({
-    items: items.map((item) => ({
-      drinkId: item.drinkId,
-      quantity: item.quantity,
-      notes: item.notes,
-      modifierSelections: item.modifierSelections.map(({ groupId, modifierId, quantity }) => ({ groupId, modifierId, quantity })),
-    })),
-    expiresAt: Date.now() + 30 * 60 * 1000,
-  }));
+  saveSelections(storageKey(), items, 30 * 60 * 1000);
 }
 
 export function takeCheckoutAfterSignIn(): ResumeItems | null {
+  return readSelections(storageKey(), true);
+}
+
+export function saveCustomerCart(scope: string, items: ResumeItems) {
+  saveSelections(`foodie-customer-cart:${scope}`, items, 24 * 60 * 60 * 1000);
+}
+
+export function readCustomerCart(scope: string): ResumeItems | null {
+  return readSelections(`foodie-customer-cart:${scope}`);
+}
+
+export function clearCustomerCart(scope: string) {
   try {
-    const value = window.sessionStorage.getItem(storageKey());
-    if (!value) return null;
-    window.sessionStorage.removeItem(storageKey());
-    const parsed = resumeSchema.safeParse(JSON.parse(value));
-    return parsed.success && parsed.data.expiresAt > Date.now() ? parsed.data.items : null;
+    window.sessionStorage.removeItem(`foodie-customer-cart:${scope}`);
   } catch {
-    return null;
+    // Storage may be disabled by the browser.
   }
 }

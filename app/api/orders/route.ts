@@ -65,7 +65,7 @@ import { getStripe } from "@/lib/stripe";
 import { logError } from "@/lib/logger";
 import { queueOrderConfirmationEmail } from "@/lib/order-customer-emails";
 import { resolveOrganizationPaymentIntegration } from "@/lib/organization-integrations";
-import { withPublicCustomerContext } from "@/lib/customer-navigation";
+import { getCustomerPaymentReturnHref, withPublicCustomerContext } from "@/lib/customer-navigation";
 import { isPlatformAdministrationRequest } from "@/lib/deployment-domain";
 import {
   assertOrganizationFeaturesEnabled,
@@ -1022,10 +1022,8 @@ export async function POST(request: NextRequest) {
         orderingPointQrSlug: request.nextUrl.searchParams.get("qr") ?? undefined,
         routeSlug: request.nextUrl.searchParams.get("route") ?? undefined,
       };
-      const cancelPath = withPublicCustomerContext(
-        checkoutMode === "GUEST"
-          ? "/order/status?payment=cancelled"
-          : "/account?payment=cancelled",
+      const cancelPath = getCustomerPaymentReturnHref(
+        createdOrder.id,
         customerContext,
       );
       const successPath = withPublicCustomerContext(
