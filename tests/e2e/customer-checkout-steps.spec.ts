@@ -19,6 +19,29 @@ test.describe("separate customer checkout access", () => {
   });
 
   for (const width of [390, 1440]) {
+    for (const mode of ["guest", "staff"]) {
+      test(`ready-time labels match order-type font size for ${mode} at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await openCheckout(page, mode);
+        if (mode === "guest") await page.getByRole("button", { name: "Guest checkout", exact: true }).click();
+        const takeaway = page.locator("label").filter({ has: page.getByRole("radio", { name: "Takeaway", exact: true }) });
+        await takeaway.click();
+        const fontSize = await takeaway.locator("span").last().evaluate((element) => getComputedStyle(element).fontSize);
+        expect(fontSize).toBe(width < 640 ? "12px" : "14px");
+        for (const name of ["ASAP", "Schedule"]) {
+          const button = page.getByRole("button", { name, exact: true });
+          await expect(button).toBeVisible();
+          expect(await button.evaluate((element) => getComputedStyle(element).fontSize)).toBe(fontSize);
+        }
+        await page.getByRole("button", { name: "Schedule", exact: true }).click();
+        await expect(page.getByLabel(mode === "staff" ? "Promised time" : "Requested time", { exact: true })).toBeVisible();
+        expect(await page.getByRole("button", { name: "Schedule", exact: true }).evaluate((element) => getComputedStyle(element).fontSize)).toBe(fontSize);
+        await page.screenshot({ path: test.info().outputPath("ready-time-font-size.png"), fullPage: true });
+        await page.getByRole("button", { name: "ASAP", exact: true }).click();
+        await expect(page.getByLabel(mode === "staff" ? "Promised time" : "Requested time", { exact: true })).toHaveCount(0);
+      });
+    }
+
     test(`guest access precedes review, validates details and preserves history at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await openCheckout(page);
