@@ -2766,7 +2766,7 @@ export function OrderForm({
                           setError(null);
                         }}
                         size="2xl"
-                        className="gap-2"
+                        className="gap-2 text-xs sm:text-sm"
                       >
                         <TimingIcon className="size-4" aria-hidden="true" />
                         {timing === "ASAP" ? "ASAP" : "Schedule"}
