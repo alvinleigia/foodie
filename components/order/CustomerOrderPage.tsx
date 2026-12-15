@@ -52,6 +52,7 @@ type CustomerOrderPageProps = {
     slug: string;
   };
   user?: {
+    id?: string;
     name?: string | null;
     permissions: StaffPermission[];
     role: MembershipRole;
@@ -155,6 +156,7 @@ export function CustomerOrderPage({
         restaurant={restaurant}
         stripePaymentsEnabled={stripePaymentsEnabled}
         staffRestaurantSlug={staffRestaurant?.slug}
+        staffUserId={user?.id}
       />
     </div>
   );
