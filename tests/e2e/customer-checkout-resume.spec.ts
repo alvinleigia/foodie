@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
+import { clearCustomerCart, readCustomerCart, saveCustomerCart, saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
 
 test("sign-in cart storage excludes identity and pricing, is scoped, expiring and single-use", () => {
   const values = new Map<string, string>();
@@ -36,6 +36,67 @@ test("sign-in cart storage excludes identity and pricing, is scoped, expiring an
     values.set(key, "not json");
     expect(takeCheckoutAfterSignIn()).toBeNull();
     values.set(key, JSON.stringify({ expiresAt: Date.now() + 60000, items: [{ drinkId: "burger", quantity: -1 }] }));
+    expect(takeCheckoutAfterSignIn()).toBeNull();
+  } finally {
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("reload cart is reusable, scoped, expiring and excludes cached pricing or identity", () => {
+  const values = new Map<string, string>();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: {
+    sessionStorage: {
+      setItem: (key: string, value: string) => values.set(key, value),
+      getItem: (key: string) => values.get(key) ?? null,
+      removeItem: (key: string) => values.delete(key),
+    },
+  } });
+  try {
+    const items = [{ drinkId: "burger", quantity: 2, notes: "No onions", modifierSelections: [
+      { groupId: "sauce", modifierId: "bbq", quantity: 1, priceDelta: "999.00" },
+    ], unitPrice: "999.00", customerEmail: "private@example.com" }];
+    saveCustomerCart("restaurant-one:table-one", items);
+    const [key, stored] = [...values.entries()][0];
+    expect(stored).not.toContain("private@example.com");
+    expect(stored).not.toContain("999.00");
+    expect(readCustomerCart("restaurant-one:table-one")).toEqual(readCustomerCart("restaurant-one:table-one"));
+    expect(readCustomerCart("restaurant-one:table-one")?.[0]).toMatchObject({ quantity: 2, notes: "No onions" });
+    expect(readCustomerCart("restaurant-two:table-one")).toBeNull();
+    expect(readCustomerCart("restaurant-one:table-two")).toBeNull();
+    values.set(key, JSON.stringify({ ...JSON.parse(stored), expiresAt: 0 }));
+    expect(readCustomerCart("restaurant-one:table-one")).toBeNull();
+    expect(values.has(key)).toBe(false);
+    values.set(key, "not json");
+    expect(readCustomerCart("restaurant-one:table-one")).toBeNull();
+    expect(values.has(key)).toBe(false);
+    values.set(key, JSON.stringify({ expiresAt: Date.now() + 60000, items: [{ ...items[0], quantity: -1 }] }));
+    expect(readCustomerCart("restaurant-one:table-one")).toBeNull();
+    saveCustomerCart("restaurant-one:table-one", items);
+    saveCustomerCart("restaurant-one:table-one", []);
+    expect(readCustomerCart("restaurant-one:table-one")).toBeNull();
+    saveCustomerCart("restaurant-one:table-one", items);
+    clearCustomerCart("restaurant-one:table-one");
+    expect(values.size).toBe(0);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("blocked browser storage does not prevent ordering or sign-in", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: {
+    location: { pathname: "/order", search: "?qr=one" },
+    get sessionStorage() { throw new Error("Storage disabled"); },
+  } });
+  try {
+    const items = [{ drinkId: "burger", quantity: 1, notes: "", modifierSelections: [] }];
+    expect(() => saveCustomerCart("one", items)).not.toThrow();
+    expect(() => clearCustomerCart("one")).not.toThrow();
+    expect(() => saveCheckoutForSignIn(items)).not.toThrow();
+    expect(readCustomerCart("one")).toBeNull();
     expect(takeCheckoutAfterSignIn()).toBeNull();
   } finally {
     if (original) Object.defineProperty(globalThis, "window", original);

@@ -5,7 +5,7 @@ import { AppHeader } from "@/components/shared/AppHeader";
 import { AppShell } from "@/components/shared/AppShell";
 import type { CountryCode } from "libphonenumber-js";
 
-export default function CheckoutStepsPreview({ mode = "guest", signedIn = false, countryCode = "GB" }: { mode?: string; signedIn?: boolean; countryCode?: CountryCode }) {
+export default function CheckoutStepsPreview({ mode = "guest", signedIn = false, countryCode = "GB", organizationId = "qa", orderingPointQrSlug = "qa-checkout" }: { mode?: string; signedIn?: boolean; countryCode?: CountryCode; organizationId?: string; orderingPointQrSlug?: string }) {
   const Preview = mode === "staff" ? OrderForm : CustomerOrderPage;
   const policies = (["DINE_IN", "PICKUP", "DELIVERY"] as const).map((type) => ({
     ...getDefaultCheckoutPolicy(type),
@@ -30,23 +30,24 @@ export default function CheckoutStepsPreview({ mode = "guest", signedIn = false,
           checkoutPolicies={policies}
           stripePaymentsEnabled={mode !== "pay-later"}
           {...(mode === "staff" ? { isStaffOrder: true } : {})}
-          orderingPointQrSlug="qa-checkout"
+          orderingPointQrSlug={orderingPointQrSlug}
           restaurant={{ name: "Test Restaurant", logoUrl: null, featuredImageUrl: null, orderingPointLabel: "London" }}
-          initialMenuData={{
+          initialMenuData={mode === "remote-menu" ? undefined : {
             countryCode, currency: "GBP",
             taxPricing: { pricingMode: "INCLUSIVE", taxRateBps: 0, taxesByMenuItemId: {}, taxOverridesByFulfilmentType: {} },
             categories: Array.from({ length: 7 }, (_, index) => ({
-              id: `category-${index}`, organizationId: "qa", slug: `category-${index}`, name: `Category ${index + 1}`,
+              id: `category-${index}`, organizationId, slug: `category-${index}`, name: `Category ${index + 1}`,
               description: null, sortOrder: index, isActive: true,
-              items: [{ id: `item-${index}`, organizationId: "qa", categoryId: `category-${index}`, slug: `item-${index}`,
-                name: `Test item ${index + 1}`, description: null, price: "5.00", imageUrl: null,
-                sortOrder: 0, isActive: true, isSoldOut: false,
+              items: [{ id: `item-${index}`, organizationId, categoryId: `category-${index}`, slug: `item-${index}`,
+                name: `Test item ${index + 1}`, description: null, price: mode === "updated-menu" ? "7.00" : "5.00", imageUrl: null,
+                sortOrder: 0, isActive: true, isSoldOut: mode === "unavailable-menu" && index === 6,
+                ...(mode === "updated-menu" && index === 6 ? { inventoryStatus: "ok" as const, inventoryQuantity: "2" } : {}),
               }, ...(index === 0 ? [{
-                id: "burger", organizationId: "qa", categoryId: "category-0", slug: "burger", name: "Test Burger",
-                description: null, price: "6.00", imageUrl: null, sortOrder: 1, isActive: true, isSoldOut: false,
-                modifierGroups: [{ id: "sauce", organizationId: "qa", slug: "sauce", name: "Sauce", description: null,
+                id: "burger", organizationId, categoryId: "category-0", slug: "burger", name: "Test Burger",
+                description: null, price: mode === "updated-menu" ? "8.00" : "6.00", imageUrl: null, sortOrder: 1, isActive: true, isSoldOut: false,
+                modifierGroups: [{ id: "sauce", organizationId, slug: "sauce", name: "Sauce", description: null,
                   selectionType: "MULTIPLE" as const, isRequired: false, minSelections: 0, maxSelections: 2, sortOrder: 0, isActive: true,
-                  options: [{ id: "bbq", groupId: "sauce", slug: "bbq", name: "BBQ", priceDelta: "0.50", sortOrder: 0, isActive: true, isSoldOut: false }],
+                  options: [{ id: "bbq", groupId: "sauce", slug: "bbq", name: "BBQ", priceDelta: mode === "updated-menu" ? "1.00" : "0.50", sortOrder: 0, isActive: true, isSoldOut: mode === "unavailable-menu" }],
                 }],
               }] : [])],
             })),

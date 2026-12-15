@@ -43,8 +43,9 @@ import {
   decimalToMinorUnits,
   minorUnitsToDecimal,
 } from "@/lib/currency-money";
-import { getCustomerPrivacyHref } from "@/lib/customer-navigation";
-import { saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
+import { getCustomerPaymentReturnHref, getCustomerPrivacyHref } from "@/lib/customer-navigation";
+import { saveCustomerPaymentReturn } from "@/lib/customer-payment-return";
+import { clearCustomerCart, readCustomerCart, saveCustomerCart, saveCheckoutForSignIn, takeCheckoutAfterSignIn } from "@/lib/customer-checkout-resume";
 import {
   calculateMultiTaxPricing,
   type TaxComponentInput,
@@ -529,6 +530,10 @@ export function OrderForm({
   });
 
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [hydratedCartScope, setHydratedCartScope] = useState<string | null>(null);
+  const cartStorageScope = menuCategories[0]?.organizationId
+    ? JSON.stringify([menuCategories[0].organizationId, orderingPointQrSlug ?? null, routeSlug ?? null])
+    : null;
   const [error, setError] = useState<string | null>(null);
   const [menuError, setMenuError] = useState<string | null>(null);
   const [isLoadingMenu, setIsLoadingMenu] = useState(!initialMenuData);
@@ -560,7 +565,6 @@ export function OrderForm({
   const categoryBarRef = useRef<HTMLDivElement | null>(null);
   const categoryBarSentinelRef = useRef<HTMLDivElement | null>(null);
   const reviewHeaderRef = useRef<HTMLDivElement | null>(null);
-  const restoredSignInCart = useRef(false);
 
   useOrderViewHistory({
     view: quantityPromptItem ? "quantity" : customizer ? "customize" : isCartOpen ? "cart" : screen,
@@ -607,19 +611,19 @@ export function OrderForm({
   }, [customer, initialOperatingCountryCode, checkoutPolicies]);
 
   useEffect(() => {
-    if (isStaffOrder || isLoadingMenu || restoredSignInCart.current) return;
+    if (isStaffOrder || isLoadingMenu || menuError || !cartStorageScope || hydratedCartScope === cartStorageScope) return;
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      restoredSignInCart.current = true;
-      const savedItems = takeCheckoutAfterSignIn();
-      if (!savedItems) return;
+      const signInItems = takeCheckoutAfterSignIn();
+      const savedItems = signInItems ?? readCustomerCart(cartStorageScope) ?? [];
       const restored: CartItem[] = [];
+      let quantitiesAdjusted = false;
       for (const saved of savedItems) {
         const category = menuCategories.find((entry) => entry.items.some((item) => item.id === saved.drinkId));
         const item = category?.items.find((entry) => entry.id === saved.drinkId);
-        if (!category || !item || !item.isActive || item.isSoldOut || item.isUnavailableDueToStock) continue;
-        const groups = item.modifierGroups ?? [];
+        if (!category?.isActive || !item || !item.isActive || item.isSoldOut || item.isUnavailableDueToStock) continue;
+        const groups = (item.modifierGroups ?? []).filter((group) => group.isActive);
         const selections: CartModifierSelection[] = [];
         for (const selection of saved.modifierSelections) {
           const group = groups.find((entry) => entry.id === selection.groupId);
@@ -627,10 +631,17 @@ export function OrderForm({
           if (group && option) selections.push({ ...selection, groupName: group.name, modifierName: option.name, priceDelta: option.priceDelta });
         }
         if (selections.length !== saved.modifierSelections.length) continue;
+        if (groups.some((group) => {
+          const count = selections.filter((selection) => selection.groupId === group.id).length;
+          return (group.isRequired && count === 0) || count < group.minSelections ||
+            (group.maxSelections !== null && count > group.maxSelections) ||
+            (group.selectionType === "SINGLE" && count > 1);
+        })) continue;
         const stockLimit = getStockLimit(item);
         const alreadyAdded = restored.filter((entry) => entry.drinkId === item.id).reduce((sum, entry) => sum + entry.quantity, 0);
         const quantity = stockLimit === null ? Math.min(saved.quantity, 20) : Math.min(saved.quantity, stockLimit - alreadyAdded);
         if (quantity <= 0) continue;
+        if (quantity !== saved.quantity) quantitiesAdjusted = true;
         restored.push({
           lineId: createCartLineId(item.id), categoryId: category.id, categoryName: category.name,
           drinkId: item.id, drinkName: item.name, quantity, notes: saved.notes,
@@ -638,13 +649,18 @@ export function OrderForm({
         });
       }
       setCartItems(restored);
-      if (restored.length) {
-        setScreen("access");
-        if (restored.length !== savedItems.length) toast.info("Some items are no longer available. Please review your cart.");
-      }
+      setHydratedCartScope(cartStorageScope);
+      if (signInItems && restored.length) setScreen("access");
+      if (restored.length !== savedItems.length) toast.info("Some items are no longer available. Please review your cart.");
+      else if (quantitiesAdjusted) toast.info("Some quantities were adjusted to current availability. Please review your cart.");
     });
     return () => { cancelled = true; };
-  }, [isStaffOrder, isLoadingMenu, menuCategories]);
+  }, [isStaffOrder, isLoadingMenu, menuError, menuCategories, cartStorageScope, hydratedCartScope]);
+
+  useEffect(() => {
+    if (isStaffOrder || isLoadingMenu || menuError || !cartStorageScope || hydratedCartScope !== cartStorageScope) return;
+    saveCustomerCart(cartStorageScope, cartItems);
+  }, [isStaffOrder, isLoadingMenu, menuError, cartStorageScope, hydratedCartScope, cartItems]);
 
   useEffect(() => {
     if (!isStaffOrder) return;
@@ -1663,6 +1679,8 @@ export function OrderForm({
       return;
     }
 
+    if (!isStaffOrder && cartStorageScope) clearCustomerCart(cartStorageScope);
+
     if (openDineInOrder && isStaffOrder && staffRestaurantSlug) {
       toast.success(`Items added to check #${openDineInOrder.orderNo}.`);
       router.push(
@@ -1695,15 +1713,27 @@ export function OrderForm({
       createdAt: payload.createdAt,
     };
 
-    syncCustomerOrdersResetMarker(payload.ordersResetAt ?? null);
-    const existingOrders = readStoredCustomerOrders();
-    writeStoredCustomerOrders([nextOrder, ...existingOrders]);
+    try {
+      syncCustomerOrdersResetMarker(payload.ordersResetAt ?? null);
+      const existingOrders = readStoredCustomerOrders();
+      writeStoredCustomerOrders([nextOrder, ...existingOrders]);
+    } catch {
+      // Blocked history storage must not strand an accepted order before payment.
+    }
 
     onOrderCreated?.(nextOrder);
 
     if (typeof payload.checkoutUrl === "string" && payload.checkoutUrl) {
       toast.success("Order saved. Opening secure payment...");
-      window.location.assign(payload.checkoutUrl);
+      if (isStaffOrder) {
+        window.location.assign(payload.checkoutUrl);
+      } else {
+        saveCustomerPaymentReturn(nextOrder.orderId, nextOrder.customerToken);
+        setCartItems([]);
+        setIsSubmitting(false);
+        // Load the payment review before Stripe so browser Back returns to this order.
+        window.location.replace(getCustomerPaymentReturnHref(nextOrder.orderId, { orderingPointQrSlug, routeSlug }));
+      }
       return;
     }
 
@@ -2006,6 +2036,7 @@ export function OrderForm({
                   return (
                     <div
                       key={item.lineId}
+                      data-slot="cart-line"
                       className={`rounded-xl border bg-white p-4 ${
                         isCartProductFocused
                           ? "border-emerald-300 ring-1 ring-emerald-100"
